@@ -17,6 +17,7 @@ import type {
   OpenFileEntry,
   ResolvedImport,
 } from "../../shared/ipc-types.js";
+import { DiagnosticSourceRegistry } from "../diagnostics/diagnostic-source-registry";
 import type { Diagnostic } from "../diagnostics/types";
 import { normalizePathForCompare } from "../../shared/path-under";
 
@@ -95,7 +96,25 @@ async function ingestImportC(
   }
 
   const result = CdeclExtractor.extract(text);
-  if (result.hasErrors) diagnostics.push(cdeclParseError(canonicalPath));
+  if (result.hasErrors) {
+    const diagnostic = cdeclParseError(canonicalPath);
+    const file = usedFallback ? canonicalPath : `preprocessed:${canonicalPath}`;
+    const sourceRef = new DiagnosticSourceRegistry().capture({
+      sourceId: file,
+      displayName: file,
+      absolutePath: usedFallback ? canonicalPath : undefined,
+      origin: usedFallback ? "file" : "preprocessed",
+      matchesAnalyzedInput: true,
+    }, text);
+    diagnostics.push({
+      ...diagnostic,
+      sourceRef,
+      ...(result.firstError && {
+        location: { file, ...result.firstError },
+        coordinateKind: { lineBase: 1, columnBase: 1, columnUnit: "utf16-code-unit" },
+      }),
+    });
+  }
   return { ...result, usedFallback };
 }
 

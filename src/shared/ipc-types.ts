@@ -91,7 +91,19 @@ export interface RuntimeVersions {
 }
 
 /** [[TECSCDE-DT-EL内部仕様]] 第9章9.1節: TecsgenRunner.run() の戻り値。 */
+export interface TecsgenDiagnosticSource {
+  readonly utf8?: boolean;
+  readonly file: string;
+  readonly displayName: string;
+  readonly content: string;
+  readonly origin: "file" | "generated";
+  readonly absolutePath?: string;
+  readonly capturedAt?: string;
+}
+
 export interface TecsgenResult {
+  readonly diagnosticCwd?: string;
+  readonly diagnosticSources?: readonly TecsgenDiagnosticSource[];
   readonly settingsRevision?: number;
   readonly stdout: string;
   readonly stderr: string;

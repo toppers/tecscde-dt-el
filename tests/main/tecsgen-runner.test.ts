@@ -152,6 +152,27 @@ describe("TecsgenRunner", () => {
     expect(execFileMock.mock.calls[0]?.[1].at(-1)).toContain("tecsgen.bat");
   });
 
+  it("snapshots relative diagnostic sources at the actual Generate cwd", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "tecscde-diagnostic-test-"));
+    await mkdir(join(cwd, "src"));
+    const path = join(cwd, "src", "main.cdl");
+    const specifier = join("src", "main.cdl");
+    try {
+      await writeFile(path, "// 日本語\r\n}");
+      execFileMock.mockRejectedValue(Object.assign(Error("invalid CDL"), {
+        code: 1, stderr: `${specifier}:2:1: error: G1016 invalid\nmissing.cdl:1:1: error: G1016 missing`,
+      }));
+      const result = await new TecsgenRunner().generate(["main.cdl"], cwd);
+      await writeFile(path, "later contents");
+      expect(result.diagnosticCwd).toBe(cwd);
+      expect(result.diagnosticSources).toMatchObject([
+        { file: specifier, absolutePath: path, origin: "file", content: "// 日本語\r\n}" },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("generatedTypes() reads all generated CDL and removes its temporary output", async () => {
     let outputDir = "";
     execFileMock.mockImplementation(async (_command: string, args: readonly string[], options: { cwd: string }) => {
@@ -162,12 +183,16 @@ describe("TecsgenRunner", () => {
       await writeFile(join(outputDir, "tmp_Plugin_0.cdl"), "celltype tOne {};", "utf8");
       await writeFile(join(outputDir, "nested", "other.cdl"), "celltype tTwo {};", "utf8");
       await writeFile(join(outputDir, "generated.c"), "ignored", "utf8");
-      return { stdout: "ok", stderr: "" };
+      return { stdout: "ok", stderr: `${join(outputDir, "nested", "other.cdl")}:1:1: warning: example` };
     });
     const result = await new TecsgenRunner().generatedTypes(["main.cdl"], join(process.cwd(), "main.cdl"));
     expect(result.result.exitCode).toBe(0);
     expect(result.sources.map((source) => source.fileName).sort()).toEqual(["nested/other.cdl", "tmp_Plugin_0.cdl"]);
     await expect(access(outputDir)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(result.result.diagnosticSources).toMatchObject([
+      { displayName: "plugin:nested/other.cdl", origin: "generated", content: "celltype tTwo {};" },
+    ]);
+    expect(result.result.diagnosticSources?.[0]?.absolutePath).toBeUndefined();
   });
 
   it("generatedTypes() uses the original options and isolates their output directory", async () => {

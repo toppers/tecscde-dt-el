@@ -159,9 +159,8 @@ export async function applyOpenResult(
       }
       for (const d of pluginResult.diagnostics) {
         pluginDiagnostics.push({
+          ...d,
           severity: "warning",
-          code: d.code,
-          message: d.message,
         });
       }
       if (!pluginResult.ok && pluginDiagnostics.length === 0) {

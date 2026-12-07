@@ -3,6 +3,8 @@
 // 内部 tecsgen (InternalPluginTypeProvider) の統一型プロバイダ。
 
 import type { GeneratedCdlFile, PluginTypeSource } from "../../shared/ipc-types.js";
+import { TecsgenResultParser } from "../diagnostics/tecsgen-result-parser";
+import type { Diagnostic } from "../diagnostics/types";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway.js";
 import { TecsgenCommandBuilder } from "./command-builder.js";
 import { describeLaunchFailure, describeTecsgenFailure } from "./failure-summary.js";
@@ -16,7 +18,7 @@ import {
   type InternalTecsgenWorkerSource,
 } from "./internal/worker.js";
 
-export interface PluginTypeDiagnostic {
+export interface PluginTypeDiagnostic extends Diagnostic {
   readonly severity: "warning" | "error";
   readonly code: "W-PLUGIN-UNSUPPORTED" | "W-PLUGIN-TYPE-LOAD" | string;
   readonly message: string;
@@ -94,6 +96,7 @@ export class ExternalPluginTypeProvider implements PluginTypeProvider {
 
     try {
       const generated = await this.gateway.generatedTypes(args, editingFilePath, request.optionsFilePath);
+      const located = TecsgenResultParser.parse(generated.result).filter((diagnostic) => diagnostic.location);
       const failure = generated.result.launchFailure ??
         (generated.result.executableFound ? undefined : { kind: "not-found" as const, command: "tecsgen", detail: "ENOENT" });
       if (failure) {
@@ -106,7 +109,7 @@ export class ExternalPluginTypeProvider implements PluginTypeProvider {
             severity: "warning",
             code: "W-PLUGIN-TYPE-LOAD",
             message: describeLaunchFailure(failure),
-          }],
+          }, ...located],
           infos: [],
         };
       }
@@ -120,7 +123,7 @@ export class ExternalPluginTypeProvider implements PluginTypeProvider {
             severity: "warning",
             code: "W-PLUGIN-TYPE-LOAD",
             message: describeTecsgenFailure(generated.result),
-          }],
+          }, ...located],
           infos: [],
         };
       }
@@ -129,7 +132,7 @@ export class ExternalPluginTypeProvider implements PluginTypeProvider {
         source: "external",
         files: generated.sources,
         sources: generated.sources,
-        diagnostics: [],
+        diagnostics: located,
         infos: [],
       };
     } catch (error) {

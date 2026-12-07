@@ -10,6 +10,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:pa
 import { promisify } from "node:util";
 import type {
   TecsgenResult,
+  TecsgenDiagnosticSource,
   TecsgenVersionResult,
   TecsgenLaunchFailure,
   CppResult,
@@ -63,6 +64,68 @@ function gccOnChildPath(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = proc
   return findOnPath("gcc", key === undefined ? "" : (env[key] ?? ""), platform) ?? undefined;
 }
 
+function decodeSource(bytes: Buffer): { content: string; utf8: boolean } {
+  try {
+    return { content: new TextDecoder("utf-8", { fatal: true }).decode(bytes), utf8: true };
+  } catch {
+    try {
+      return { content: new TextDecoder("shift_jis", { fatal: true }).decode(bytes), utf8: false };
+    } catch {
+      return { content: new TextDecoder("euc-jp", { fatal: true }).decode(bytes), utf8: false };
+    }
+  }
+}
+
+async function captureDiagnosticSources(
+  result: TecsgenResult,
+  cwd: string,
+  outputDir?: string,
+): Promise<TecsgenResult> {
+  const diagnosticSources: TecsgenDiagnosticSource[] = [];
+  const files = new Set<string>();
+  for (const line of `${result.stdout}\n${result.stderr}`.split(/\r?\n/)) {
+    const file = /^(.+):\d+:\d+:\s*(?:error|warning):/.exec(line)?.[1];
+    if (file) files.add(file);
+  }
+  const generatedRoot = outputDir ? await fs.realpath(outputDir) : undefined;
+  let remainingBytes = 100 * 1024 * 1024;
+  for (const file of files) {
+    if (diagnosticSources.length >= 10_000 || remainingBytes <= 0) break;
+    // Diagnostic output is text. Only collect regular source files, with a bounded read.
+    if (!/\.(?:cdl|cde|h|hpp|c)$/i.test(file) || file.includes("\0")) continue;
+    const absolutePath = resolve(cwd, file);
+    try {
+      const canonical = await fs.realpath(absolutePath);
+      const fromRoot = generatedRoot ? relative(generatedRoot, canonical) : undefined;
+      const generated = fromRoot !== undefined && fromRoot !== "" && !isAbsolute(fromRoot) && !/^\.\.(?:[\\/]|$)/.test(fromRoot);
+      if (!(await fs.stat(canonical)).isFile()) continue;
+      const handle = await fs.open(canonical, "r");
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || stat.size > remainingBytes) continue;
+        const bytes = Buffer.alloc(stat.size + 1);
+        const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+        const after = await handle.stat();
+        if (bytesRead !== stat.size || stat.mtimeMs !== after.mtimeMs || stat.size !== after.size) continue;
+        remainingBytes -= bytesRead;
+        diagnosticSources.push({
+          file,
+          displayName: generated ? `plugin:${fromRoot!.replace(/\\/g, "/")}` : absolutePath,
+          origin: generated ? "generated" : "file",
+          absolutePath: generated ? undefined : absolutePath,
+          ...decodeSource(bytes.subarray(0, bytesRead)),
+          capturedAt: new Date().toISOString(),
+        });
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      // Keep the original diagnostic when its source cannot be captured.
+    }
+  }
+  return { ...result, diagnosticCwd: cwd, diagnosticSources };
+}
+
 async function generatedCdlSources(root: string): Promise<GeneratedCdlResult["sources"]> {
   const sources: Array<{ fileName: string; content: string }> = [];
   const pending = [root];
@@ -79,16 +142,7 @@ async function generatedCdlSources(root: string): Promise<GeneratedCdlResult["so
       if (sources.length >= 10_000 || totalBytes > 100 * 1024 * 1024) {
         throw new Error("Plugin生成CDLの読込上限を超えました。");
       }
-      let content: string;
-      try {
-        content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      } catch {
-        try {
-          content = new TextDecoder("shift_jis", { fatal: true }).decode(bytes);
-        } catch {
-          content = new TextDecoder("euc-jp", { fatal: true }).decode(bytes);
-        }
-      }
+      const { content } = decodeSource(bytes);
       sources.push({ fileName: relative(root, path).replace(/\\/g, "/"), content });
     }
   }
@@ -204,7 +258,9 @@ export class TecsgenRunner {
    * `run(args, cwd)`は上限が緩い（120秒・16MiB）Plugin型の取り込み用なので、使い分ける。
    */
   async generate(args: readonly string[], cwd?: string): Promise<TecsgenResult> {
-    return this.run(args, cwd, cwd ? { timeout: 30_000, cwd } : { timeout: 30_000 });
+    const diagnosticCwd = resolve(cwd ?? process.cwd());
+    const result = await this.run(args, cwd, cwd ? { timeout: 30_000, cwd } : { timeout: 30_000 });
+    return captureDiagnosticSources(result, diagnosticCwd);
   }
 
   async run(
@@ -303,12 +359,16 @@ export class TecsgenRunner {
       // オプションファイルに`-k`が無いときは`-k utf8`を足す（第9章冒頭の注記）。tecsgenの`-k`の既定は`euc`で、
       // UTF-8のCDLをeucとして読むのを避ける。`-k`が書かれていれば、その値を尊重する。
       const kcodeArgs = optionsFilePath && !hasKcodeOption(invocationArgs) ? ["-k", "utf8"] : [];
+      const diagnosticCwd = resolve(dirname(optionsFilePath ?? editingFilePath));
       const result = await this.runCommand(
         Promise.resolve(command),
         ["-g", outputDir, ...kcodeArgs, ...withoutOutputOption(systemDirsAsImportPaths(invocationArgs))],
-        dirname(optionsFilePath ?? editingFilePath),
+        diagnosticCwd,
       );
-      return { result, sources: await generatedCdlSources(outputDir) };
+      return {
+        result: await captureDiagnosticSources(result, diagnosticCwd, outputDir),
+        sources: await generatedCdlSources(outputDir),
+      };
     } finally {
       await fs.rm(outputDir, { recursive: true, force: true });
     }

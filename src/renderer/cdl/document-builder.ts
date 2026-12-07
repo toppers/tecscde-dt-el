@@ -20,7 +20,8 @@ import { portTypeKey, type PortTypeIndex, type ResolvedPortType, type ResolvedSi
 import type { TypeUse } from "./signature-types";
 import { ToolInfoValidator, type ArrayElementRecord, type ToolInfoTecscdeParsed } from "./tool-info";
 import { autoLayoutOverflow, duplicateCell, joinIndexInconsistent, missingJoinTarget, requirePortHidden, unresolvedCelltype, W_CODES } from "./messages";
-import type { Diagnostic } from "../diagnostics/types";
+import { DiagnosticSourceRegistry } from "../diagnostics/diagnostic-source-registry";
+import type { Diagnostic, DiagnosticCoordinateKind, DiagnosticSourceRef } from "../diagnostics/types";
 import { AUTO_CELL_HEIGHT, AUTO_CELL_WIDTH, chooseAutoPaperSize, placeAutoCells, type Rect } from "./auto-placement";
 import { isUnderAny } from "../../shared/path-under";
 
@@ -60,9 +61,7 @@ export interface LoadOptions {
   readonly allowEditSystemDefined?: boolean;
 }
 
-function withLocation(d: Diagnostic, file: string): Diagnostic {
-  return d.location ? { ...d, location: { ...d.location, file } } : d;
-}
+const CDL_COORDINATES: DiagnosticCoordinateKind = { lineBase: 1, columnBase: 1, columnUnit: "utf16-code-unit" };
 
 /**
  * セルタイプのポートに既定の辺・オフセットを割り当てる。
@@ -173,6 +172,7 @@ function resolveCelltypeInScope(
 }
 
 interface ParsedSource {
+  readonly sourceRef: DiagnosticSourceRef;
   readonly fileName: string;
   readonly sourcePath?: string;
   readonly editable: boolean;
@@ -287,7 +287,9 @@ export class CdlDocumentLoader {
     const celltypes = new Map<string, CelltypeRef>();
     const parsedSources: ParsedSource[] = [];
     const signatures = new Set<string>();
-    const signatureDeclarations: Array<{ declaration: SignatureDecl; fileName: string }> = [];
+    const signatureDeclarations: Array<{ declaration: SignatureDecl; fileName: string; sourceRef: DiagnosticSourceRef }> = [];
+    const registry = new DiagnosticSourceRegistry();
+    const sourceRefs = new Map<CdlSource, DiagnosticSourceRef>();
     const localTypeDefinitions: TypeDefinition[] = [];
     const pendingCelltypes: Array<{ declaration: CelltypeDecl | CompositeDecl; source: CdlSource }> = [];
     const generates: Array<{ generate: GenerateDecl; fileName: string }> = [];
@@ -324,9 +326,17 @@ export class CdlDocumentLoader {
     for (const source of sources) {
       const { blocks, sourceWithBlanks } = ToolInfoValidator.extractBlocks(source.text);
       const parsed = CdlDocumentBuilder.build(sourceWithBlanks);
+      const sourceRef = registry.capture({
+        sourceId: (source.generated ? `plugin:${sourceKey(source)}` : sourceKey(source)) || "(メモリ上のCDL)",
+        displayName: source.generated ? `plugin:${source.fileName}` : source.fileName || "(メモリ上のCDL)",
+        absolutePath: !source.generated && /^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(source.sourcePath ?? "") ? source.sourcePath : undefined,
+        origin: source.generated ? "generated" : source.sourcePath ? "file" : "memory",
+        matchesAnalyzedInput: true,
+      }, source.text);
+      sourceRefs.set(source, sourceRef);
       for (const signature of parsed.signatures) {
         if (signature.hasFunctions) signatures.add(signature.name);
-        signatureDeclarations.push({ declaration: signature, fileName: source.fileName });
+        signatureDeclarations.push({ declaration: signature, fileName: source.fileName, sourceRef });
       }
       for (const definition of parsed.typedefs) {
         localTypeDefinitions.push({ ...definition, origin: source.fileName, fallback: false });
@@ -371,7 +381,11 @@ export class CdlDocumentLoader {
         sourceTemplates.set(sourceKey(source), template);
         if (source === primarySource) sourceTemplate = template;
       }
-      for (const d of parsed.diagnostics) diagnostics.push(withLocation(d, source.fileName));
+      for (const d of parsed.diagnostics) {
+        diagnostics.push(d.location ? {
+          ...d, location: { ...d.location, file: source.fileName }, sourceRef, coordinateKind: CDL_COORDINATES,
+        } : d);
+      }
       // 編集対象ファイルの import / import_C を原文のまま保持する（内部仕様3章）。
       if (source === primarySource) preservedImports = parsed.imports.map((i) => i.rawText);
 
@@ -399,6 +413,7 @@ export class CdlDocumentLoader {
       }
 
       parsedSources.push({
+        sourceRef,
         fileName: source.fileName, sourcePath: source.sourcePath, editable: source.editable, generated: source.generated,
         systemDefined: source.systemDefined === true,
         cells: parsed.cells,
@@ -407,19 +422,20 @@ export class CdlDocumentLoader {
 
     const typeRegistry = new CTypeRegistry(options.cdeclResults, localTypeDefinitions);
     const signatureTypes = new Map<string, ResolvedSignatureType>();
-    const resolveUse = (type: TypeUse, fileName: string): TypeResolution => {
+    const resolveUse = (type: TypeUse, fileName: string, sourceRef: DiagnosticSourceRef): TypeResolution => {
       const resolved = type.type ? typeRegistry.resolve(type.type) : { origins: [], fallback: false, reason: "解釈できない C 型" };
       if (resolved.reason) diagnostics.push({
         severity: "warning", code: W_CODES.C_TYPE_UNRESOLVED, message: resolved.reason,
+        sourceRef, coordinateKind: CDL_COORDINATES,
         location: { file: fileName, line: type.line, column: type.column },
       });
       return resolved;
     };
-    for (const { declaration, fileName } of signatureDeclarations) {
+    for (const { declaration, fileName, sourceRef } of signatureDeclarations) {
       const functions = declaration.functions.map((fn) => ({
         name: fn.name,
-        returns: resolveUse(fn.returns, fileName),
-        parameters: fn.parameters.map((parameter) => resolveUse(parameter, fileName)),
+        returns: resolveUse(fn.returns, fileName, sourceRef),
+        parameters: fn.parameters.map((parameter) => resolveUse(parameter, fileName, sourceRef)),
       }));
       signatureTypes.set(declaration.name, {
         id: declaration.name,
@@ -429,20 +445,22 @@ export class CdlDocumentLoader {
     }
     const portTypes = new Map<string, ResolvedPortType>();
     const qualifiedCelltypes = new Map<string, CelltypeRef>();
-    const portDeclaration = (celltypeName: string, port: PortDecl, fileName: string): { name: string; signature: string; arraySize?: number; variableArray?: boolean; arrayKind: PortArrayKind } => {
+    const portDeclaration = (celltypeName: string, port: PortDecl, source: CdlSource): { name: string; signature: string; arraySize?: number; variableArray?: boolean; arrayKind: PortArrayKind } => {
       const id = resolveSignatureInScope(port.signature, port.scopePath, signatures);
       const valid = id ? (signatureTypes.get(id)?.valid ?? false) : false;
       portTypes.set(portTypeKey(celltypeName, port.kind, port.name), { signatureId: id, valid });
       if (!id) diagnostics.push({
         severity: "warning", code: W_CODES.PORT_SIGNATURE_UNRESOLVED,
         message: `ポート ${port.name} のシグニチャ ${port.signature} を解決できません。`,
-        location: { file: fileName, line: port.line, column: port.column },
+        sourceRef: sourceRefs.get(source), coordinateKind: CDL_COORDINATES,
+        location: { file: source.fileName, line: port.line, column: port.column },
         relatedPortName: port.name,
       });
       if (port.unresolvedSize !== undefined) diagnostics.push({
         severity: "warning", code: W_CODES.ARRAY_SIZE_UNRESOLVED,
         message: `ポート ${port.name} の配列長 [${port.unresolvedSize}] を評価できません（整数の定数式のみ対応）。配列として展開せず、単一のポートとして扱います。`,
-        location: { file: fileName, line: port.line, column: port.column },
+        sourceRef: sourceRefs.get(source), coordinateKind: CDL_COORDINATES,
+        location: { file: source.fileName, line: port.line, column: port.column },
         relatedPortName: port.name,
       });
       const arrayKind: PortArrayKind =
@@ -487,9 +505,9 @@ export class CdlDocumentLoader {
       const composite = isOrdinaryCelltype(ct) ? undefined : ct.structure;
       const typeName = source.generated && isOrdinaryCelltype(ct) ? ct.qualifiedName : ct.name;
       const cportDecls = ct.ports.filter((p) => p.kind === "call" && !p.isRequire)
-        .map((p) => portDeclaration(typeName, withRequireSignature(p), source.fileName));
+        .map((p) => portDeclaration(typeName, withRequireSignature(p), source));
       const eportDecls = ct.ports.filter((p) => p.kind === "entry")
-        .map((p) => portDeclaration(typeName, p, source.fileName));
+        .map((p) => portDeclaration(typeName, p, source));
       const hiddenRequirePortCount = ct.ports.filter((p) => p.kind === "call" && p.isRequire).length;
       const qualifiedName = isOrdinaryCelltype(ct) ? ct.qualifiedName : ct.name;
       const celltype = CelltypeRef.create({
@@ -715,6 +733,7 @@ export class CdlDocumentLoader {
         if (savedRegion && savedRegion !== regionPath) diagnostics.push({
           severity: "warning", code: W_CODES.REGION_MISMATCH,
           message: `セル ${decl.cellName} のリージョン情報 ${savedRegion} とCDLの所属 ${regionPath} が一致しません。`,
+          sourceRef: src.sourceRef, coordinateKind: CDL_COORDINATES,
           location: { file: src.fileName, line: decl.line, column: decl.column },
         });
 

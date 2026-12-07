@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveAddedReference, resolveAllImports } from "../../src/renderer/app/import-resolution";
 import { cppFallback, W_CODES } from "../../src/renderer/cdl/messages";
 import { formatDiagnostic } from "../../src/renderer/diagnostics/format";
+import { DiagnosticSourceRegistry } from "../../src/renderer/diagnostics/diagnostic-source-registry";
 import { emptyToolInfoTecsgen } from "../../src/renderer/model/tool-info-types";
 import { CdlDocumentLoader, type CdlSource } from "../../src/renderer/cdl/document-builder";
 import { CdlSerializer } from "../../src/renderer/cdl/serializer";
@@ -223,6 +224,21 @@ describe("resolveAllImports", () => {
       expect.arrayContaining([W_CODES.CPP_FALLBACK, W_CODES.CDECL_PARSE_ERROR]),
     );
     expect(cdeclResults.get("/root/foo.h")?.typedefs.get("MyInt")).toEqual({ kind: "primitive", name: "int" });
+  });
+
+  it("retains preprocessed diagnostic coordinates and the exact analyzed header text", async () => {
+    const header = "/root/foo.h";
+    const preprocessed = "# 900 \"unrelated.h\"\nstruct Broken { int x";
+    const { gateway } = fakeGateway({ "foo.h": { canonicalPath: header, content: "typedef int Good;" } });
+    const tecsgen = fakeTecsgenGateway({ executableFound: true, exitCode: 0, stdout: preprocessed });
+
+    const { diagnostics } = await resolveAllImports(gateway, tecsgen, "/root/A.cdl", 'import_C("foo.h");', toolInfo);
+    const diagnostic = diagnostics.find((d) => d.code === W_CODES.CDECL_PARSE_ERROR);
+
+    expect(diagnostic?.location).toMatchObject({ file: `preprocessed:${header}`, line: 2 });
+    expect(diagnostic?.sourceRef).toMatchObject({ origin: "preprocessed", matchesAnalyzedInput: true });
+    expect(diagnostic?.sourceRef?.absolutePath).toBeUndefined();
+    expect(DiagnosticSourceRegistry.contentOf(diagnostic!.sourceRef!)).toBe(preprocessed);
   });
 
   it("passes toolInfo.baseDir/importPath through to the gateway as ImportResolutionOptions", async () => {

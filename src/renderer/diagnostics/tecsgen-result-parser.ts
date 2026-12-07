@@ -14,6 +14,7 @@
 
 import type { TecsgenLaunchFailure, TecsgenLaunchFailureKind, TecsgenResult } from "../../shared/ipc-types.js";
 import { describeLaunchFailure, describeTecsgenFailure } from "../tecsgen/failure-summary";
+import { DiagnosticSourceRegistry } from "./diagnostic-source-registry";
 import type { Diagnostic, Severity } from "./types";
 
 export const TECSGEN_CODES = {
@@ -62,10 +63,28 @@ export class TecsgenResultParser {
       diagnostics.push({ severity: "error", code: LAUNCH_FAILURE_CODES[failure.kind], message: describeLaunchFailure(failure) });
       if (failure.kind === "not-found") return diagnostics;
     }
+    const registry = new DiagnosticSourceRegistry();
+    const snapshots = new Map(result.diagnosticSources?.map(({ file, content, capturedAt, utf8, ...source }) => [
+      file,
+      { utf8, ref: registry.capture({
+        ...source,
+        sourceId: source.absolutePath ?? source.displayName,
+        diagnosticCwd: result.diagnosticCwd,
+        matchesAnalyzedInput: false,
+      }, content, capturedAt) },
+    ]));
     const lines = `${result.stdout}\n${result.stderr}`.split(/\r?\n/);
     for (const line of lines) {
       const d = TecsgenResultParser.parseLine(line);
-      if (d) diagnostics.push(d);
+      if (!d) continue;
+      const snapshot = d.location && snapshots.get(d.location.file);
+      diagnostics.push(snapshot ? {
+        ...d,
+        sourceRef: snapshot.ref,
+        coordinateKind: d.code === "G1016" && snapshot.utf8 !== false
+          ? { lineBase: 1, columnBase: 1, columnUnit: "utf8-byte" }
+          : undefined,
+      } : d);
     }
     // 非0終了なのに書式に一致するエラーが無ければ、何も起きなかったように見えないよう1件足す。
     if (!failure && result.exitCode !== 0 && !diagnostics.some((d) => d.severity === "error")) {

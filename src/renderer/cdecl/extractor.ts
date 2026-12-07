@@ -18,6 +18,7 @@ export interface CdeclResult {
   readonly usedFallback: boolean;
   /** ERROR/MISSINGノードが残っていたか。走査自体は継続し、捕捉できた範囲は返す（9B.5）。 */
   readonly hasErrors: boolean;
+  readonly firstError?: { readonly line: number; readonly column: number };
 }
 
 export class CdeclExtractor {
@@ -25,7 +26,7 @@ export class CdeclExtractor {
     const tree = CdeclGrammar.parserInstance.parse(text);
     const typedefs = new Map<string, CType>();
     const structs = new Map<string, CStructDef>();
-    let hasErrors = false;
+    let firstError: CdeclResult["firstError"];
 
     if (!tree) {
       return { typedefs, structs, hasErrors: true, usedFallback: false };
@@ -42,7 +43,7 @@ export class CdeclExtractor {
       // 「_balanced_braces」節）、ここで波括弧の深さを追跡する必要はない。
       walk(tree.rootNode, (node) => {
         if (node.type === "ERROR" || node.isMissing) {
-          hasErrors = true;
+          firstError ??= { line: node.startPosition.row + 1, column: node.startPosition.column + 1 };
         } else if (node.type === "typedef_declaration") {
           extractTypedef(node, typedefs);
         } else if (node.type === "struct_declaration") {
@@ -53,13 +54,13 @@ export class CdeclExtractor {
       tree.delete();
     }
 
-    return { typedefs, structs, hasErrors, usedFallback: false };
+    return { typedefs, structs, hasErrors: firstError !== undefined, usedFallback: false, ...(firstError && { firstError }) };
   }
 }
 
 function walk(node: SyntaxNode, visit: (node: SyntaxNode) => void): void {
   visit(node);
-  for (const child of node.namedChildren) {
+  for (const child of node.children) {
     if (child) walk(child, visit);
   }
 }
