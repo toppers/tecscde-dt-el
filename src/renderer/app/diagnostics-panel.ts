@@ -1,15 +1,18 @@
 // [[TECSCDE-DT-EL内部仕様]] 第8章8.4節・8.7節・外部仕様9.6 — 診断パネル（モジュールG次段）。
 // `AppStore.getReport()`（B・H・Iの集約結果）を「種別・該当箇所・メッセージ・操作」の4列表で表示する（三者相違一覧2-19・監査#52）。
 // `relatedCellId`/`relatedJoinId`を持つ診断は第6章6.4節の検索ジャンプ機構と同じ操作（選択＋パン）にそのまま渡す。
-// 図要素が無くても該当行・列へ移るソースジャンプは[[TECSCDE-DT-EL内部仕様 - 08B 診断位置へのソースジャンプ|8B]]で設計済みだが未実装（V0.4.0、三者相違一覧 8-12・9-7）。
+// 位置付き診断は内部仕様 08B の読み取り専用ビューへ渡す。
 
 import type { Diagnostic } from "../diagnostics/types";
 import { SelectionState } from "../render/view";
 import type { AppStore } from "./store";
+import type { DiagnosticNavigator } from "./diagnostic-navigator";
 
 function formatLocationColumn(d: Diagnostic): string {
   if (d.location) {
-    const file = d.location.file ? `${d.location.file}:` : "";
+    const name = d.sourceRef?.origin === "generated" || d.sourceRef?.origin === "preprocessed"
+      ? d.sourceRef.displayName : d.location.file;
+    const file = name ? `${name}:` : "";
     return `${file}${d.location.line}:${d.location.column}`;
   }
   if (d.relatedCellId !== undefined) return String(d.relatedCellId);
@@ -30,13 +33,14 @@ export class DiagnosticsPanelView {
     private readonly toggleEl: HTMLButtonElement,
     private readonly panelEl: HTMLElement,
     private readonly store: AppStore,
+    private readonly navigator?: DiagnosticNavigator,
   ) {
     this.toggleEl.addEventListener("click", () => this.toggle());
     this.panelEl.addEventListener("click", (e) => {
       const target = e.target as HTMLElement | null;
       const indexAttr = target?.closest<HTMLElement>("[data-diag-index]")?.dataset["diagIndex"];
       if (indexAttr === undefined) return;
-      this.jumpTo(Number(indexAttr));
+      this.jumpTo(Number(indexAttr), Boolean(target?.closest("[data-diag-source]")));
     });
   }
 
@@ -86,9 +90,10 @@ export class DiagnosticsPanelView {
     report.items.forEach((d, i) => {
       const row = document.createElement("tr");
       row.className = `diag-item diag-${d.severity}`;
-      const jumpable = this.jumpTarget(d);
-      if (jumpable) {
-        row.classList.add("diag-jumpable");
+      const diagram = this.diagramTarget(d);
+      const source = this.navigator?.sourceFor(d) !== undefined;
+      if (diagram || source) {
+        row.classList.add(diagram ? "diag-jumpable" : "diag-source-jumpable");
         row.dataset["diagIndex"] = String(i);
       }
 
@@ -106,15 +111,22 @@ export class DiagnosticsPanelView {
 
       const tdAction = document.createElement("td");
       tdAction.className = "diag-col-action";
-      if (jumpable) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "diag-jump-btn";
-        btn.dataset["diagIndex"] = String(i);
-        btn.textContent = "ジャンプ";
-        tdAction.appendChild(btn);
-      } else {
-        tdAction.textContent = "—";
+      if (diagram) {
+        const button = this.actionButton("ジャンプ");
+        button.dataset["diagIndex"] = String(i);
+        tdAction.append(button);
+      }
+      if (source) {
+        const button = this.actionButton("ソースへ");
+        button.dataset["diagSource"] = "";
+        tdAction.append(button);
+      }
+      if (!diagram && !source) {
+        const button = this.actionButton("移動先なし");
+        button.disabled = true;
+        const reason = document.createElement("small");
+        reason.textContent = d.location || d.sourceRef ? "参照できるソース本文がありません。" : "図要素とソース位置の情報がありません。";
+        tdAction.append(button, reason);
       }
 
       row.append(tdKind, tdLoc, tdMsg, tdAction);
@@ -134,25 +146,33 @@ export class DiagnosticsPanelView {
     if (height > 0) this.panelEl.style.maxHeight = `${height}px`;
   }
 
-  private jumpTarget(d: Diagnostic): boolean {
-    return d.relatedCellId !== undefined || d.relatedJoinId !== undefined;
+  private actionButton(label: string): HTMLButtonElement {
+    const button = this.panelEl.ownerDocument.createElement("button");
+    button.type = "button";
+    button.className = "diag-jump-btn";
+    button.textContent = label;
+    return button;
   }
 
-  private jumpTo(index: number): void {
+  private diagramTarget(d: Diagnostic) {
+    const doc = this.store.getDocument();
+    const cell = d.relatedCellId === undefined ? undefined : doc.getCell(d.relatedCellId);
+    const join = d.relatedJoinId === undefined ? undefined : doc.getJoin(d.relatedJoinId);
+    if (cell) return { selection: SelectionState.ofCells([cell.id]), cell };
+    if (join) return { selection: SelectionState.ofJoin(join.id), cell: doc.getCell(join.cellId) };
+    return undefined;
+  }
+
+  private jumpTo(index: number, sourceOnly: boolean): void {
     const d = this.store.getReport().items[index];
     if (!d) return;
-    const doc = this.store.getDocument();
-    if (d.relatedCellId !== undefined) {
-      const cell = doc.getCell(d.relatedCellId);
-      this.store.setSelection(SelectionState.ofCells([d.relatedCellId]));
+    const diagram = sourceOnly ? undefined : this.diagramTarget(d);
+    if (diagram) {
+      this.store.setSelection(diagram.selection);
+      const cell = diagram.cell;
       if (cell) this.panTo(cell.x + cell.width / 2, cell.y + cell.height / 2);
-      return;
-    }
-    if (d.relatedJoinId !== undefined) {
-      const join = doc.getJoin(d.relatedJoinId);
-      this.store.setSelection(SelectionState.ofJoin(d.relatedJoinId));
-      const source = join ? doc.getCell(join.cellId) : undefined;
-      if (source) this.panTo(source.x + source.width / 2, source.y + source.height / 2);
+    } else {
+      void this.navigator?.openSource(d);
     }
   }
 

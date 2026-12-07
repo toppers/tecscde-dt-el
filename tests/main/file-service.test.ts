@@ -30,6 +30,22 @@ vi.mock("electron", () => ({
   },
 }));
 
+it("reads a diagnostic source as text and rejects relative paths and directories", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tecscde-diagnostic-view-"));
+  try {
+    const source = join(directory, "source.cdl");
+    writeFileSync(source, Buffer.from([0x93, 0xfa, 0x0d, 0x0a]));
+    const service = new FileService({} as never);
+    await expect(service.readTextForView(source)).resolves.toEqual({ path: source, content: "日\r\n" });
+    await expect(service.readTextForView("source.cdl")).rejects.toThrow("絶対パス");
+    await expect(service.readTextForView(directory)).rejects.toThrow("通常ファイル");
+    await expect(service.readTextForView(join(directory, "missing.cdl"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(readdirSync(directory)).toEqual(["source.cdl"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 describe("FileService", () => {
   let dir: string;
   let localAppDataDir: string;

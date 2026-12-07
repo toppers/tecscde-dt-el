@@ -70,6 +70,7 @@ describe("registerIpcHandlers", () => {
       chooseFolder: vi.fn().mockResolvedValue("/tmp/root"),
       listDirectory: vi.fn().mockResolvedValue([]),
       openPath: vi.fn().mockResolvedValue("open-path-result"),
+      readTextForView: vi.fn().mockResolvedValue({ path: "/tmp/a.cdl", content: "text" }),
       confirmDiscardChanges: vi.fn().mockResolvedValue(true),
       resolveImports: vi.fn().mockResolvedValue("resolve-imports-result"),
       parseTecsgenOptionsFile: vi.fn().mockResolvedValue("parsed-options-result"),
@@ -85,6 +86,11 @@ describe("registerIpcHandlers", () => {
     const logService = { append: vi.fn().mockResolvedValue(undefined) };
 
     registerIpcHandlers(fileService as never, tecsgenRunner as never, logService as never);
+
+    await expect(handlers.get("file:readDefinitionFile")!({}, "/tmp/a.cdl"))
+      .resolves.toEqual({ path: "/tmp/a.cdl", content: "text" });
+    expect(fileService.readTextForView).toHaveBeenCalledExactlyOnceWith("/tmp/a.cdl");
+    expect(fileService.openPath).not.toHaveBeenCalled();
 
     expect([...handlers.keys()].sort()).toEqual(
       [

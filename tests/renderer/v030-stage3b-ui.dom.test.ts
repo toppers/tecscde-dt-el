@@ -84,7 +84,10 @@ describe("V0.3.0 Stage 3B — 2-19: DiagnosticsPanelView 4-column table", () => 
     expect(cells0[0]).toContain("エラー");
     expect(cells0[1]).toBe("a.cdl:12:4");
     expect(cells0[2]).toBe("構文エラー");
-    expect(rows[0]!.querySelector("button.diag-jump-btn")).toBeNull();
+    const unavailable = rows[0]!.querySelector<HTMLButtonElement>("button.diag-jump-btn");
+    expect(unavailable?.disabled).toBe(true);
+    expect(unavailable?.textContent).toBe("移動先なし");
+    expect(cells0[3]).toContain("参照できるソース本文がありません。");
 
     const cells1 = Array.from(rows[1]!.querySelectorAll("td")).map((td) => td.textContent);
     expect(cells1[0]).toContain("警告");

@@ -51,6 +51,7 @@ import type { ExportFormat, PdfPage } from "../../shared/ipc-types";
 import type { CellId, JoinId } from "../model/ids";
 import { NavigatorView } from "./navigator-panel";
 import { DiagnosticsPanelView } from "./diagnostics-panel";
+import { DiagnosticNavigator } from "./diagnostic-navigator";
 import type { AppStore, InputMode } from "./store";
 import { InformationDialog } from "./information-dialog";
 import type { SettingsGateway } from "../gateways/settings-gateway";
@@ -256,6 +257,7 @@ export class AppShell {
       requireEl<HTMLButtonElement>(root, "#status-diag"),
       requireEl<HTMLElement>(root, "#diagnostics-panel"),
       this.store,
+      new DiagnosticNavigator(this.store, this.definitionView),
     );
     this.fileBrowser = new FileBrowserView(
       requireEl<HTMLElement>(root, "#file-browser"),

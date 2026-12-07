@@ -768,6 +768,26 @@
       .diag-col-action {
         white-space: nowrap;
       }
+      .diag-col-action small {
+        display: block;
+        white-space: normal;
+      }
+      .diag-col-action button + button {
+        margin-inline-start: 4px;
+      }
+      .diagnostic-source-line {
+        color: MarkText;
+        background: Mark;
+      }
+      .diagnostic-source-caret {
+        position: relative;
+      }
+      .diagnostic-source-caret::after {
+        content: "";
+        position: absolute;
+        inset-block: 0.1em;
+        border-inline-start: 2px solid currentColor;
+      }
       .diag-col-message {
         overflow-wrap: anywhere;
       }
@@ -785,10 +805,10 @@
       .diag-warning {
         color: #b45309;
       }
-      .diag-jumpable {
+      .diag-jumpable, .diag-source-jumpable {
         cursor: pointer;
       }
-      .diag-jumpable:hover {
+      .diag-jumpable:hover, .diag-source-jumpable:hover {
         background: #eeeeee;
       }
 

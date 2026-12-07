@@ -60,7 +60,7 @@ export function registerIpcHandlers(
   ipcMain.handle("file:chooseFolder", () => fileService.chooseFolder());
   ipcMain.handle("file:listDirectory", (_e, dirPath: string) => fileService.listDirectory(dirPath));
   ipcMain.handle("file:openPath", (_e, path: string) => fileService.openPath(path));
-  ipcMain.handle("file:readDefinitionFile", async (_e, path: string) => (await fileService.openPath(path)).editable);
+  ipcMain.handle("file:readDefinitionFile", (_e, path: string) => fileService.readTextForView(path));
   ipcMain.handle("file:planCdlFileLists", (_e, root: string) => cdlLists.plan(root));
   ipcMain.handle("file:applyCdlFileLists", (_e, planId: string) => cdlLists.apply(planId));
   ipcMain.handle("file:confirmCdlFileLists", async (_e, paths: readonly string[]) => {

@@ -3,13 +3,14 @@
 // Tauriとの両立が不要になったため本書では廃止し、Electron固有のAPIに置き換える。
 
 import { promises as fs } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { dialog, type BrowserWindow } from "electron";
 import type {
   DirEntry,
   ExportFormat,
   ImportRequest,
   ImportResolutionOptions,
+  OpenFileEntry,
   OpenResult,
   PdfPage,
   ResolvedImport,
@@ -75,6 +76,14 @@ export class FileService {
    */
   async openPaths(paths: readonly string[]): Promise<OpenResult> {
     return this.readPaths(paths);
+  }
+
+  async readTextForView(path: string): Promise<OpenFileEntry> {
+    if (typeof path !== "string" || !isAbsolute(path)) throw new Error("表示するファイルの絶対パスが必要です。");
+    const absolute = resolve(path);
+    await fileWrites.waitForPath(absolute);
+    if (!(await fs.stat(absolute)).isFile()) throw new Error("通常ファイルを指定してください。");
+    return { path: absolute, content: decodeBuffer(await fs.readFile(absolute)) };
   }
 
   /** 07I: primary role is independent of the actual source parsing order. */
