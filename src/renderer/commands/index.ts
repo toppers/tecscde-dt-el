@@ -8,6 +8,7 @@ export {
   MoveCellCommand,
   MoveCellsCommand,
   DeleteCommand,
+  deletableCellIds,
   RenameCellCommand,
   EditAttrCommand,
   EditCellsAttrCommand,

@@ -80,6 +80,7 @@ export class AppStore {
   private requestGeneration = 0;
   private closing = false;
   private readonly pendingSaves = new Set<Promise<unknown>>();
+  private readonly pendingSourceWrites = new Map<SaveTicket, string>();
   private saveAsTail: Promise<void> | undefined;
   private readonly resumeWaiters: (() => void)[] = [];
   /** モジュールB がロード時に出した一過性の診断。編集では再導出されないので保持する。 */
@@ -279,6 +280,25 @@ export class AppStore {
 
   isSourceDirty(sourcePath: string | null): boolean {
     return sourceSaveState(this.getDocument(), sourcePath) !== this.savedStates.get(sourcePath);
+  }
+
+  needsSourceWrite(sourcePath: string | null, destination: string): boolean {
+    if (this.isSourceDirty(sourcePath)) return true;
+    // Undo can restore the baseline while a write of different content is still in flight.
+    const baseline = this.savedStates.get(sourcePath);
+    for (const [ticket, pendingDestination] of this.pendingSourceWrites) {
+      if (pendingDestination === destination && ticket.state !== baseline) return true;
+    }
+    return false;
+  }
+
+  async trackSourceWrite<T>(ticket: SaveTicket, destination: string, write: () => Promise<T>): Promise<T> {
+    this.pendingSourceWrites.set(ticket, destination);
+    try {
+      return await write();
+    } finally {
+      this.pendingSourceWrites.delete(ticket);
+    }
   }
 
   beginLoad(): LoadGuard {

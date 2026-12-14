@@ -104,9 +104,11 @@ const BODY_HTML = `
     <div id="toolbar">
       <button data-action="openFolder" type="button">フォルダを開く</button>
       <button data-action="save" type="button">保存</button>
+      <details id="save-targets"><summary>保存先を確認</summary><div id="save-target-list"></div></details>
       <button data-action="saveAs" type="button">名前を付けて保存</button>
       <button data-action="exportDiagram" type="button">エクスポート</button>
-      <button data-action="clear" type="button">消去</button>
+      <button data-action="clear" type="button">新規作成</button>
+      <button data-action="deleteCells" type="button">選択セルを削除</button>
       <button data-action="undo" type="button">元に戻す</button>
       <button data-action="redo" type="button">やり直し</button>
       <button data-action="alignTop" type="button">上端をそろえる</button>
@@ -177,6 +179,7 @@ const BODY_HTML = `
       <span id="status-zoom"></span>
       <span id="status-mode"></span>
       <span id="status-region"></span>
+      <span id="status-selection"></span>
       <span id="status-mode"></span>
       <span id="status-message"></span>
       <button id="status-diag" type="button"></button>
@@ -1642,6 +1645,37 @@ cell tRegular Regular {};
       expect(openPath).not.toHaveBeenCalled();
       expect(store.filePath).not.toBe("/root/other.cde");
     });
+  });
+
+  it("shows selected CDL ownership and deletes only the editable cells and their joins", () => {
+    const model = CdlDocumentLoader.loadSources([
+      { text: celltypesText + "\ncell tLogger protectedCell {};", fileName: "readonly.cdl", editable: false },
+      { text: "cell tLogger refCell {};", fileName: "ref.cdl", editable: true },
+      { text: "cell tController mainCell { cLog = refCell.eLog; };", fileName: "main.cdl", editable: true },
+    ]).document;
+    const { store } = mountShell(undefined, model);
+    const button = document.querySelector<HTMLButtonElement>('[data-action="deleteCells"]')!;
+    const status = document.querySelector("#status-selection")!;
+    expect(button.disabled).toBe(true);
+    expect(status.textContent).toBe("");
+
+    store.setSelection(SelectionState.ofCells([asCellId("refCell")]));
+    expect(status.textContent).toBe("ref.cdl（編集可）");
+    store.setSelection(SelectionState.ofCells([asCellId("protectedCell")]));
+    expect(status.textContent).toBe("readonly.cdl（閲覧専用・削除対象なし）");
+    expect(button.disabled).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true }));
+    expect(status.textContent).toBe("選択 3 件（削除対象 2 件、対象外 1 件）");
+    expect(model.joinCount).toBe(1);
+    button.click();
+    expect(store.getDocument().cellValues().map((cell) => cell.id)).toEqual(["protectedCell"]);
+    expect(store.getDocument().joinCount).toBe(0);
+    store.undo();
+    expect(store.getDocument().cellCount).toBe(3);
+    expect(store.getDocument().joinCount).toBe(1);
+    store.redo();
+    expect(store.getDocument().cellCount).toBe(1);
   });
 
   describe("clear button — new document (第7C章7.7.3節)", () => {

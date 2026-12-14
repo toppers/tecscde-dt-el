@@ -139,6 +139,10 @@ export class MoveCellsCommand extends Command {
  * cellIds・joinIds・ports を独立に受け取る。読み込み専用は静かに拒否する。
  * 配列ポート要素（subscript > 0）が選択されている場合は、該当要素と接続結合を削除し添字を詰める。
  */
+export function deletableCellIds(doc: TecscdeDocument, ids: Iterable<CellId>): CellId[] {
+  return [...ids].filter((id) => doc.getCell(id)?.editable === true);
+}
+
 export class DeleteCommand extends Command {
   readonly kind = "Delete";
   override readonly summary: string;
@@ -221,9 +225,7 @@ export class DeleteCommand extends Command {
         }
       }
     }
-    for (const id of this.cellIds) {
-      const cell = next.getCell(id);
-      if (!cell?.editable) continue;
+    for (const id of deletableCellIds(next, this.cellIds)) {
       next = cascadeDeleteCell(next, id);
     }
     return next;

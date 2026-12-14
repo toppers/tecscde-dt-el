@@ -148,6 +148,6 @@ describe("editing multiple opened CDL files", () => {
     expect(pasted?.locale).toBe(referencePath);
     await save(store, file);
     expect(saved.get(referencePath)).toContain(`cell tRef ${pasted!.name}`);
-    expect(saved.get(primaryPath)).not.toContain(pasted!.name);
+    expect(saved.has(primaryPath)).toBe(false);
   });
 });

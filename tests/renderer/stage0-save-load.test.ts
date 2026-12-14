@@ -41,6 +41,21 @@ describe("stage0 save checkpoints and load guards", () => {
     expect(store.isDirty()).toBe(true);
     store.undo(); expect(store.isDirty()).toBe(false);
   });
+  it("accepts a save after undoing to the baseline while an earlier write is in flight", async () => {
+    const { store, file, gateway } = setup();
+    await applyOpenResult(store, file, tool, opened());
+    edit(store, 5);
+    const writing = deferred<void>();
+    gateway.save.mockImplementationOnce(() => writing.promise);
+    const older = save(store, file);
+    store.undo();
+    expect(store.isDirty()).toBe(false);
+    const newer = save(store, file);
+    writing.resolve();
+    await Promise.all([older, newer]);
+    expect(gateway.save.mock.calls.map(([path]) => path)).toEqual(["/main.cdl", "/main.cdl"]);
+    expect(store.isDirty()).toBe(false);
+  });
   it("keeps a new document dirty when an old save completes", async () => {
     const { store, file, gateway } = setup();
     await applyOpenResult(store, file, tool, opened()); edit(store, 5);

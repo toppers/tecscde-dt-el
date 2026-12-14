@@ -501,57 +501,52 @@ export async function loadOptionsFile(
 }
 
 /** Capture every source ticket before the first I/O; reflect each success independently. */
-export async function save(store: AppStore, gateway: FileGateway): Promise<void> {
-  // 主ファイルが閲覧のみ（システム定義CDL）のときは、主ファイルだけを保存しない。編集した参照CDLは保存し、
-  // 主ファイルを保存しなかったことを知らせる（三者相違一覧4-3、2026-11-17 決定）。
+export function getSavePlan(store: AppStore) {
   const readOnlyPrimary = store.isEditingFileReadOnlySystemDefined();
   const document = store.getDocument();
   const path = store.filePath;
-  const referenceTickets = store.getReferenceFilePaths().filter((key) =>
-    document.sourceTemplates.has(key) && store.isSourceDirty(key)).map((key) =>
-    store.createSaveTicket(key, CdlSerializer.serializeSource(document, key)));
+  const primaryKey = document.editingFileName ?? null;
+  const references = store.getReferenceFilePaths().filter((key) =>
+    document.sourceTemplates.has(key) && store.needsSourceWrite(key, key));
+  const primaryDirty = !readOnlyPrimary && (path === null
+    ? store.isSourceDirty(primaryKey)
+    : store.needsSourceWrite(primaryKey, path));
+  return {
+    references,
+    primaryPath: primaryDirty ? path : null,
+    choosePrimaryPath: !readOnlyPrimary && path === null && (primaryDirty || references.length === 0),
+    readOnlyPrimary,
+  };
+}
 
-  // 三者相違一覧4-2: 主ファイル未確定（消去後・主なしセッション復元後など）でも、
-  // 変更済みの参照CDLがあればそれぞれの元のパスへ保存する。主ソースにも未保存の変更があれば続けて saveAs を呼ぶ。
-  if (!readOnlyPrimary && !path) {
-    if (referenceTickets.length === 0) return saveAs(store, gateway);
-    const primaryDirty = store.isSourceDirty(document.editingFileName ?? null);
+export async function save(store: AppStore, gateway: FileGateway): Promise<void> {
+  const { references, primaryPath, choosePrimaryPath, readOnlyPrimary } = getSavePlan(store);
+  const document = store.getDocument();
+  const path = store.filePath;
+  const targets = references.map((destination) => ({
+    destination,
+    ticket: store.createSaveTicket(destination, CdlSerializer.serializeSource(document, destination)),
+  }));
+  if (primaryPath !== null) {
+    targets.push({
+      destination: primaryPath,
+      ticket: store.createSaveTicket(document.editingFileName ?? null, CdlSerializer.serialize(document)),
+    });
+  }
+  if (targets.length > 0) {
     await store.trackSave(async () => {
-      const results = await Promise.allSettled(referenceTickets.map(async (ticket) => {
-        const destination = ticket.key!;
-        const receipt = await gateway.save(destination, ticket.content);
+      const results = await Promise.allSettled(targets.map(async ({ ticket, destination }) => {
+        const receipt = await store.trackSourceWrite(ticket, destination, () => gateway.save(destination, ticket.content));
         store.recordSaved(ticket, destination, false, receipt?.writeSequence);
       }));
       const failed = results.flatMap((result, index) => result.status === "rejected"
-        ? [{ path: referenceTickets[index]!.key!, reason: describeFailure(result.reason) }] : []);
-      const saved = results.flatMap((result, index) => result.status === "fulfilled" ? [referenceTickets[index]!.key!] : []);
+        ? [{ path: targets[index]!.destination, reason: describeFailure(result.reason) }] : []);
+      const saved = targets.filter((_, index) => results[index]?.status === "fulfilled").map(({ destination }) => destination);
       if (failed.length > 0) throw new SaveFailure(failed, saved);
     });
-    if (primaryDirty) return saveAs(store, gateway);
-    return;
   }
-
-  if (readOnlyPrimary && referenceTickets.length === 0) {
-    store.setTransientActionDiagnostics([saveReadOnlyDiagnostic(path, [])]);
-    return;
-  }
-  const primary = readOnlyPrimary ? undefined
-    : store.createSaveTicket(document.editingFileName ?? null, CdlSerializer.serialize(document));
-  return store.trackSave(async () => {
-    const targets = [...referenceTickets, ...(primary ? [primary] : [])].map((ticket) => ({
-      ticket, destination: ticket === primary ? path! : ticket.key!,
-    }));
-    const results = await Promise.allSettled(targets.map(async ({ ticket, destination }) => {
-      const receipt = await gateway.save(destination, ticket.content);
-      store.recordSaved(ticket, destination, false, receipt?.writeSequence);
-    }));
-    // 一部だけ失敗したときは、失敗したソースと保存できたソースを分けて知らせる（三者相違一覧4-1）。
-    const failed = results.flatMap((result, index) => result.status === "rejected"
-      ? [{ path: targets[index]!.destination, reason: describeFailure(result.reason) }] : []);
-    const saved = results.flatMap((result, index) => result.status === "fulfilled" ? [targets[index]!.destination] : []);
-    if (failed.length > 0) throw new SaveFailure(failed, saved);
-    if (readOnlyPrimary) store.setTransientActionDiagnostics([saveReadOnlyDiagnostic(path, saved)]);
-  });
+  if (readOnlyPrimary) store.setTransientActionDiagnostics([saveReadOnlyDiagnostic(path, references)]);
+  if (choosePrimaryPath) await saveAs(store, gateway);
 }
 
 export function saveAs(store: AppStore, gateway: FileGateway): Promise<void> {
@@ -568,7 +563,7 @@ export function saveAs(store: AppStore, gateway: FileGateway): Promise<void> {
       ? await gateway.chooseSavePath(suggested) : await gateway.saveAs(primary.content, suggested);
     if (!store.canSaveTicket(primary)) return;
     const receipt = destination && typeof gateway.chooseSavePath === "function"
-      ? await gateway.save(destination, primary.content) : undefined;
+      ? await store.trackSourceWrite(primary, destination, () => gateway.save(destination, primary.content)) : undefined;
     if (destination && store.recordSaved(primary, destination, true, receipt?.writeSequence)) {
       const session = store.getSessionSnapshot();
       await gateway.saveSession?.(session);

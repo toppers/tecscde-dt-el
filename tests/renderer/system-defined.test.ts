@@ -7,6 +7,7 @@ import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
 import { CdlSerializer } from "../../src/renderer/cdl/serializer";
 import { AppStore } from "../../src/renderer/app/store";
 import { applyOpenResult, save } from "../../src/renderer/app/file-actions";
+import { MoveCellsCommand } from "../../src/renderer/commands";
 import type { FileGateway } from "../../src/renderer/gateways/file-gateway";
 import type { TecsgenGateway } from "../../src/renderer/gateways/tecsgen-gateway";
 
@@ -107,6 +108,7 @@ describe("applyOpenResult / save with -S", () => {
     const store = new AppStore();
     await applyOpenResult(store, gateway, tecsgen, open("/proj/main.cde", ["/sys"]));
     expect(store.isEditingFileReadOnlySystemDefined()).toBe(false);
+    store.dispatch(new MoveCellsCommand(store.getDocument().cellValues().map((cell) => cell.id), 5, 0));
     const write = vi.fn().mockResolvedValue(undefined);
     await save(store, { ...gateway, save: write } as unknown as FileGateway);
     expect(write).toHaveBeenCalled();

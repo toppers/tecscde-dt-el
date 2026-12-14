@@ -190,10 +190,12 @@ function createWindow(): BrowserWindow {
 // Electronの既定メニューはEdit（Cut/Copy/Paste/Undo/Redo）にCtrl/Cmd+X/C/V/Zの
 // アクセラレータを持ち、renderer側のkeydownリスナへ届く前に横取りしてしまう
 // （実機確認で判明: 第4章4.1節のセルCut/Copy/Pasteが常に無反応になっていた）。
-// このアプリは独自のショートカットをDOM側で処理するため、既定メニュー自体を外す。
-Menu.setApplicationMenu(null);
-
 app.whenReady().then(() => {
+  // Windows のメニュー終了も、タイトルバーと同じ CloseGuard を通る。
+  // 編集メニューを作らず、Ctrl+X/C/V/Z は renderer に渡す。
+  Menu.setApplicationMenu(process.platform === "win32" ? Menu.buildFromTemplate([
+    { label: "ファイル", submenu: [{ label: "終了", role: "close" }] },
+  ]) : null);
   createWindow();
 
   app.on("activate", () => {

@@ -39,6 +39,7 @@
         height: 100%;
       }
       #toolbar {
+        position: relative;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -59,6 +60,28 @@
       #toolbar button:disabled {
         opacity: 0.45;
         cursor: default;
+      }
+      #save-targets summary {
+        padding: 3px 8px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 3px;
+        cursor: pointer;
+      }
+      #save-target-list {
+        position: absolute;
+        z-index: 5;
+        top: calc(100% + 4px);
+        left: 8px;
+        max-width: calc(100% - 16px);
+        max-height: min(50vh, 20rem);
+        overflow: auto;
+        padding: 8px 12px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 3px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
       }
       #toolbar-mode {
         display: inline-flex;
@@ -521,16 +544,18 @@
         box-sizing: border-box;
         width: min(640px, calc(100vw - 32px));
         max-height: calc(100vh - 48px);
-        overflow-y: auto;
+        overflow: hidden;
         border: 1px solid var(--border);
         border-radius: 6px;
         padding: 20px;
         color: var(--ink);
         background: var(--panel);
       }
+      #information-dialog[open] { display: flex; flex-direction: column; }
       #information-dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
-      #information-dialog h2 { margin: 0 0 16px; font-size: 18px; }
+      #information-dialog h2 { flex: none; margin: 0 0 8px; font-size: 18px; }
       #information-dialog h3 { margin: 16px 0 8px; font-size: 14px; }
+      .information-body { min-height: 0; overflow-y: auto; }
       #information-version { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .cdl-file-list-section input { display: block; box-sizing: border-box; width: 100%; margin: 4px 0 8px; }
       .cdl-file-list-section p { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -540,7 +565,7 @@
       .information-field select { border: 1px solid var(--border); border-radius: 3px; background: #fff; }
       .information-field input:read-only { background: #eeeeee; }
       .information-actions, .information-footer { display: flex; gap: 8px; }
-      .information-footer { justify-content: flex-end; margin-top: 16px; }
+      .information-footer { flex: none; justify-content: flex-end; margin-top: 12px; }
       #information-dialog button { padding: 5px 12px; font: inherit; }
       .information-note { color: #666666; font-size: 12px; overflow-wrap: anywhere; }
       .information-result { margin: 8px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -643,6 +668,8 @@
       #status-message {
         color: #b45309;
       }
+      #status-selection { min-width: 0; overflow-wrap: anywhere; }
+      #status-selection:empty { display: none; }
       #status-diag {
         font: inherit;
         font-weight: bold;
@@ -824,9 +851,14 @@
           <button data-mode="newCell" type="button" aria-pressed="false">セル新規作成</button>
         </div>
         <button data-action="save" type="button">保存</button>
+        <details id="save-targets">
+          <summary>保存先を確認</summary>
+          <div id="save-target-list" role="status" tabindex="0"></div>
+        </details>
         <button data-action="saveAs" type="button">名前を付けて保存</button>
         <button data-action="exportDiagram" type="button">エクスポート</button>
-        <button data-action="clear" type="button" title="編集対象をクリアし、新規作成する（外部仕様5.2節）">消去</button>
+        <button data-action="clear" type="button" title="参照セルを保持して、空の主ファイルを作成する">新規作成</button>
+        <button data-action="deleteCells" type="button">選択セルを削除</button>
         <span class="sep"></span>
         <button data-action="undo" type="button">元に戻す</button>
         <button data-action="redo" type="button">やり直し</button>
@@ -925,6 +957,7 @@
         <span id="status-pos"></span>
         <span id="status-zoom"></span>
         <span id="status-region"></span>
+        <span id="status-selection" role="status"></span>
         <span id="status-message" role="status" aria-live="polite"></span>
         <button id="status-diag" type="button" title="診断一覧を表示/非表示"></button>
         <span id="status-file"></span>

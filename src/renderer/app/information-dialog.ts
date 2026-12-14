@@ -231,17 +231,19 @@ export class InformationDialog {
     const footer = this.doc.createElement("div");
     footer.className = "information-footer";
     footer.append(this.button("close", "閉じる", () => { this.dialog.close(); }));
-    this.dialog.append(
-      heading, versionHeading, this.version, copy, this.copyResult,
+    const body = this.doc.createElement("div");
+    body.className = "information-body";
+    body.append(
+      versionHeading, this.version, copy, this.copyResult,
       settingsHeading, pathField.wrapper, actions, help, this.checkResult, this.settingsResult, tecspathField.wrapper, tecsgenCommandField.wrapper, this.override,
       cppHeading, this.cppEffective, this.cppMeta, cppPathField.wrapper, cppActions, cppArgsField.wrapper, this.cppResult,
       pluginHeading, pluginField, pluginActions, this.pluginResult, pluginTableLabel, pluginTable, pluginNoteUnsupported, pluginNoteExternal, pluginNoteReload,
-      footer
     );
     if (options.cdlFiles) {
       this.cdlList = new CdlFileListView(this.doc, options.cdlFiles.settings, options.cdlFiles.file);
-      this.dialog.insertBefore(this.cdlList.element, footer);
+      body.append(this.cdlList.element);
     }
+    this.dialog.append(heading, body, footer);
     this.dialog.addEventListener("close", () => {
       // Chromium queues this event. A subsequent open already has its own
       // generation and must not be invalidated by the previous close event.

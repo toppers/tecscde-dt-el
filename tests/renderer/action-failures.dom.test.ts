@@ -8,7 +8,7 @@ import { AppStore } from "../../src/renderer/app/store";
 import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
 import { applyOpenResult, loadOptionsFile, save } from "../../src/renderer/app/file-actions";
 import { SaveFailure, actionFailureDiagnostic } from "../../src/renderer/app/action-failure";
-import { EditAttrCommand } from "../../src/renderer/commands/cell-commands";
+import { EditAttrCommand, MoveCellsCommand } from "../../src/renderer/commands/cell-commands";
 import { asCellId } from "../../src/renderer/model/ids";
 import type { FileGateway } from "../../src/renderer/gateways/file-gateway";
 import type { TecsgenGateway } from "../../src/renderer/gateways/tecsgen-gateway";
@@ -36,6 +36,7 @@ function mountShell(saveImpl: () => Promise<unknown>) {
 describe("失敗を診断一覧へ出す（4-1・2-10）", () => {
   it("shows a failed save from the toolbar as E-SAVE-FAILED with the reason", async () => {
     const { store } = mountShell(async () => { throw new Error("disk full"); });
+    store.dispatch(new MoveCellsCommand([asCellId("Main")], 5, 0));
     document.querySelector<HTMLButtonElement>("[data-action=save]")!.click();
     await new Promise((done) => setTimeout(done, 0));
     const item = store.getReport().items.find((entry) => entry.code === "E-SAVE-FAILED");
@@ -45,6 +46,7 @@ describe("失敗を診断一覧へ出す（4-1・2-10）", () => {
 
   it("shows a failed Ctrl+S the same way instead of dropping the rejection", async () => {
     const { store } = mountShell(async () => { throw new Error("read only volume"); });
+    store.dispatch(new MoveCellsCommand([asCellId("Main")], 5, 0));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }));
     await new Promise((done) => setTimeout(done, 0));
     expect(store.getReport().items.find((entry) => entry.code === "E-SAVE-FAILED")?.message).toContain("read only volume");
@@ -97,6 +99,7 @@ function setupSaveStore(systemDirs: readonly string[] = []) {
 describe("一部失敗の保存（4-1）", () => {
   it("throws a SaveFailure that separates the failed sources from the saved ones", async () => {
     const { store, gateway, load, file } = setupSaveStore(); await load();
+    store.dispatch(new MoveCellsCommand([asCellId("Main")], 5, 0));
     store.dispatch(new EditAttrCommand(asCellId("Ref"), "count", "9"));
     gateway.save.mockImplementation(async (path: string) => { if (path === "/ref.cdl") throw new Error("disk full"); return undefined; });
     const error = await save(store, file).then(() => undefined, (e: unknown) => e);

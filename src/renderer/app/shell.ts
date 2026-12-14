@@ -15,7 +15,7 @@ import { SelectionState } from "../render/view";
 import { SvgRenderer } from "../render/svg-renderer";
 import type { Point } from "../model/geometry";
 import { PaperSpec, type PaperOrientation, type PaperSize } from "../model/paper";
-import { ChangePaperCommand } from "../commands";
+import { ChangePaperCommand, DeleteCommand, deletableCellIds } from "../commands";
 import type { TecscdeDocument } from "../model/document";
 import { snapZoom } from "../view-state/view-state";
 import type { FileGateway } from "../gateways/file-gateway";
@@ -23,7 +23,7 @@ import type { ClipboardGateway } from "../gateways/clipboard-gateway";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway";
 import type { WindowGateway } from "../gateways/window-gateway";
 import { AppGestureHost } from "./gesture-host";
-import { addAsReference, baseName, loadOptionsFile, newDocument, openFromPath, save, saveAs } from "./file-actions";
+import { addAsReference, baseName, getSavePlan, loadOptionsFile, newDocument, openFromPath, save, saveAs } from "./file-actions";
 import { FileBrowserView } from "./file-browser-panel";
 import { pasteFromClipboard } from "./clipboard-actions";
 import { actionFailureDiagnostic } from "./action-failure";
@@ -121,6 +121,9 @@ export class AppShell {
   private readonly statusZoom: HTMLElement;
   private readonly statusFile: HTMLElement;
   private readonly statusRegion: HTMLElement;
+  private readonly statusSelection: HTMLElement;
+  private readonly saveTargets: HTMLDetailsElement;
+  private readonly saveTargetList: HTMLElement;
   private readonly statusMessage: HTMLElement;
   private readonly statusMode: HTMLElement;
   private statusMessageTimer: number | undefined;
@@ -201,6 +204,9 @@ export class AppShell {
     this.statusZoom = requireEl<HTMLElement>(root, "#status-zoom");
     this.statusFile = requireEl<HTMLElement>(root, "#status-file");
     this.statusRegion = requireEl<HTMLElement>(root, "#status-region");
+    this.statusSelection = requireEl<HTMLElement>(root, "#status-selection");
+    this.saveTargets = requireEl<HTMLDetailsElement>(root, "#save-targets");
+    this.saveTargetList = requireEl<HTMLElement>(root, "#save-target-list");
     this.statusMessage = requireEl<HTMLElement>(root, "#status-message");
     this.statusMode = requireEl<HTMLElement>(root, "#status-mode");
     this.exportDialog = requireEl<HTMLElement>(root, "#export-dialog");
@@ -303,6 +309,9 @@ export class AppShell {
     this.disposers.push(this.store.subscribe(() => this.render()));
     this.disposers.push(this.gesture.attach(this.svg));
     this.bindToolbar();
+    const refreshSaveTargets = (): void => this.refreshSaveTargets();
+    this.saveTargets.addEventListener("toggle", refreshSaveTargets);
+    this.disposers.push(() => this.saveTargets.removeEventListener("toggle", refreshSaveTargets));
     this.bindExportDialog();
     this.bindZoomSlider();
     this.bindPaperSelect();
@@ -471,6 +480,14 @@ export class AppShell {
       case "clear":
         void newDocument(this.store, this.gateway).catch((err: unknown) => this.reportActionError(action, err));
         break;
+      case "deleteCells": {
+        if (this.gesture.stateKind !== "idle") break;
+        const ids = deletableCellIds(this.store.getDocument(), this.store.selection.cellIds);
+        if (ids.length === 0) break;
+        this.store.dispatch(new DeleteCommand(ids));
+        this.store.setSelection(SelectionState.empty());
+        break;
+      }
       case "setDefaultPaper": {
         const paper = this.store.getDocument().paper;
         this.store.setDefaultPaper(paper);
@@ -803,6 +820,21 @@ export class AppShell {
   private refreshToolbarState(): void {
     this.setDisabled("[data-action='undo']", !this.store.canUndo);
     this.setDisabled("[data-action='redo']", !this.store.canRedo);
+    const doc = this.store.getDocument();
+    const cells = this.store.selection.cellIds;
+    const deletable = deletableCellIds(doc, cells).length;
+    this.setDisabled("[data-action='deleteCells']", deletable === 0);
+    if (cells.size === 1) {
+      const cell = doc.getCell([...cells][0]!);
+      const source = cell?.locale ?? this.store.filePath ?? "保存先未指定の主ファイル";
+      this.statusSelection.textContent = cell
+        ? `${source}（${deletable ? "編集可" : "閲覧専用・削除対象なし"}）`
+        : "";
+    } else {
+      this.statusSelection.textContent = cells.size > 0
+        ? `選択 ${cells.size} 件（削除対象 ${deletable} 件、対象外 ${cells.size - deletable} 件）`
+        : "";
+    }
     // 三者相違一覧2-8: ツールバーのモード切替ボタンをストアのモードと同期する。
     const mode = this.store.getMode();
     for (const btn of Array.from(this.toolbar.querySelectorAll<HTMLButtonElement>("#toolbar-mode [data-mode]"))) {
@@ -869,7 +901,18 @@ export class AppShell {
     if (this.svg.ownerDocument.title !== title) this.svg.ownerDocument.title = title;
     // 末尾の記号だけでは見落とされやすい（実機確認で判明）ため、太字/色でも示す。
     this.statusFile.classList.toggle("dirty", dirty);
+    this.refreshSaveTargets();
     // 診断の件数表示・一覧パネル・ジャンプ機構は `DiagnosticsPanelView`（8.4節）が持つ。
+  }
+
+  private refreshSaveTargets(): void {
+    if (!this.saveTargets.open) return;
+    const { references, primaryPath, choosePrimaryPath, readOnlyPrimary } = getSavePlan(this.store);
+    const lines = references.map((path) => `参照 CDL → ${path}`);
+    if (primaryPath !== null) lines.push(`主ファイル → ${primaryPath}`);
+    if (choosePrimaryPath) lines.push("主ファイルの保存先を指定してください");
+    if (readOnlyPrimary) lines.push("主ファイルは閲覧専用です");
+    this.saveTargetList.textContent = lines.join("\n") || "変更のあるファイルはありません";
   }
 
   /** 操作の拒否理由や案内をステータスバーに出す。マウス移動では消えず、一定時間後に消える。 */

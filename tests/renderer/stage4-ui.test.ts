@@ -127,6 +127,8 @@ const BODY_HTML = `
       <span id="status-pos"></span>
       <span id="status-zoom"></span>
       <span id="status-region"></span>
+      <span id="status-selection"></span>
+      <details id="save-targets"><summary>保存先を確認</summary><div id="save-target-list"></div></details>
       <button id="status-diag" type="button"></button>
       <div id="diagnostics-panel" hidden></div>
       <span id="status-file"></span>

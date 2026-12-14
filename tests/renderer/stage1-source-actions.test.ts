@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppStore } from "../../src/renderer/app/store";
 import { addAsReference, applyOpenResult, newDocument, save, saveAs } from "../../src/renderer/app/file-actions";
-import { AddCellCommand, EditAttrCommand, MoveCellsCommand } from "../../src/renderer/commands/cell-commands";
+import { AddCellCommand, DeleteCommand, EditAttrCommand, MoveCellsCommand } from "../../src/renderer/commands/cell-commands";
 import { CdlSerializer } from "../../src/renderer/cdl/serializer";
 import { asCellId } from "../../src/renderer/model/ids";
 import type { FileGateway } from "../../src/renderer/gateways/file-gateway";
@@ -26,6 +26,37 @@ async function load(store: AppStore, file: FileGateway) {
 }
 
 describe("stage1 source actions", () => {
+  it("writes only the changed reference after deleting its cell", async () => {
+    const { store, gateway, file } = setup();
+    await load(store, file);
+    store.dispatch(new DeleteCommand([asCellId("Ref")]));
+    await save(store, file);
+    expect(gateway.save.mock.calls.map(([path]) => path)).toEqual(["/ref.cdl"]);
+    expect(gateway.save.mock.calls[0]![1]).not.toContain("cell tRef Ref");
+    expect(store.isDirty()).toBe(false);
+    await save(store, file);
+    expect(gateway.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries only the failed CDL after a partial write", async () => {
+    const { store, gateway, file } = setup();
+    await load(store, file);
+    store.dispatch(new MoveCellsCommand([asCellId("Main"), asCellId("Ref")], 5, 0));
+    gateway.save.mockImplementation(async (path) => {
+      if (path === "/ref.cdl") throw new Error("write failed");
+    });
+    await expect(save(store, file)).rejects.toMatchObject({
+      failed: [{ path: "/ref.cdl", reason: "write failed" }],
+      saved: ["/main.cdl"],
+    });
+    expect(store.isSourceDirty("/main.cdl")).toBe(false);
+    expect(store.isSourceDirty("/ref.cdl")).toBe(true);
+    gateway.save.mockReset();
+    await save(store, file);
+    expect(gateway.save.mock.calls.map(([path]) => path)).toEqual(["/ref.cdl"]);
+    expect(store.isDirty()).toBe(false);
+  });
+
   it("clears the primary while retaining reference bodies, unsaved model edits and saved baselines", async () => {
     const { store, gateway, file } = setup(); await load(store, file);
     store.dispatch(new EditAttrCommand(asCellId("Ref"), "count", "42"));
