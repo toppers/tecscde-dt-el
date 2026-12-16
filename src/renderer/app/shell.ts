@@ -23,8 +23,8 @@ import type { ClipboardGateway } from "../gateways/clipboard-gateway";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway";
 import type { WindowGateway } from "../gateways/window-gateway";
 import { AppGestureHost } from "./gesture-host";
-import { addAsReference, baseName, getSavePlan, loadOptionsFile, newDocument, openFromPath, save, saveAs } from "./file-actions";
-import { FileBrowserView } from "./file-browser-panel";
+import { addAsReference, baseName, getSavePlan, loadOptionsFile, newDocument, openFromPath, removeReference, save, saveAs } from "./file-actions";
+import { confirmReferenceRemoval, FileBrowserView } from "./file-browser-panel";
 import { pasteFromClipboard } from "./clipboard-actions";
 import { actionFailureDiagnostic } from "./action-failure";
 import { createLogAppender } from "./log-warning";
@@ -281,6 +281,9 @@ export class AppShell {
         void loadOptionsFile(this.store, this.gateway, this.tecsgen, path, { settingsGateway: this.settings }).catch((err: unknown) =>
           this.reportActionError("loadOptionsFile", err),
         ),
+      (path) => void removeReference(this.store, this.gateway, this.tecsgen, path,
+        (source) => confirmReferenceRemoval(docForViews, source))
+        .catch((err: unknown) => this.reportActionError("参照 CDL の読み込み解除", err)),
     );
     const doc = this.svg.ownerDocument;
     const fileRoot = requireEl<HTMLElement>(root, "#file-browser");

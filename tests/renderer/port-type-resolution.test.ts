@@ -14,6 +14,26 @@ const header = "typedef unsigned char Byte; struct Record { Byte value; };";
 const cdeclResults = () => new Map([["/inc/types.h", CdeclExtractor.extract(header)]]);
 
 describe("CDL built-in and import_C port type resolution", () => {
+  it("resolves call and entry ports that use a declared empty signature", () => {
+    const { diagnostics, portTypeIndex } = CdlDocumentLoader.loadSingle(`
+[context("non-task")]
+signature siNotificationHandler {};
+celltype tNotifier {
+  call siNotificationHandler ciNotificationHandler;
+};
+celltype tHandler {
+  entry siNotificationHandler eiNotificationHandler;
+};
+`, "kernel.cdl");
+
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).not.toContain("W-PORT-SIGNATURE-UNRESOLVED");
+    expect(portTypeIndex.signatures.get("siNotificationHandler")).toMatchObject({ functions: [], valid: true });
+    expect(portTypeIndex.ports.get(portTypeKey("tNotifier", "call", "ciNotificationHandler")))
+      .toEqual({ signatureId: "siNotificationHandler", valid: true });
+    expect(portTypeIndex.ports.get(portTypeKey("tHandler", "entry", "eiNotificationHandler")))
+      .toEqual({ signatureId: "siNotificationHandler", valid: true });
+  });
+
   const remainingTecsBuiltins = [
     "bool_t", "schar_t", "uchar_t",
     "int8_t", "int16_t", "int32_t", "int64_t", "int128_t",

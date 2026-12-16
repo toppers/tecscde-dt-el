@@ -98,9 +98,17 @@ export function normalizeSessionSnapshot(value: unknown): SessionSnapshot | unde
     const referenceOrder = keys.filter((key) => editablePath === null || key !== pathKey(editablePath));
     if (referenceOrder.some((key, index) => key !== pathKey(referencePaths[index]!))) return undefined;
   }
+  const roots = value.referenceRoots;
+  const referencesByKey = new Map(referencePaths.map((path) => [pathKey(path), path]));
+  const resolveRoots = (paths: readonly string[]): string[] => [...new Set(paths
+    .filter(isAbsoluteFilePath).map((path) => referencesByKey.get(pathKey(normalizeFilePath(path))))
+    .filter((path): path is string => path !== undefined))];
+  const referenceRoots = isRecord(roots) && stringArray(roots.fixed) && stringArray(roots.direct)
+    ? { fixed: resolveRoots(roots.fixed), direct: resolveRoots(roots.direct) } : undefined;
   return {
     editablePath,
     referencePaths,
+    ...(referenceRoots ? { referenceRoots } : {}),
     extraImportPaths: [...((value.extraImportPaths ?? []) as readonly string[])],
     ...(typeof value.optionsFilePath === "string" ? { optionsFilePath: normalizeFilePath(value.optionsFilePath) } : {}),
     sourceOrder,

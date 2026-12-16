@@ -42,6 +42,7 @@ export async function restoreSession(fileService: SessionFileService, saved: Ses
   });
   return {
     ...opened,
+    ...(session.referenceRoots ? { referenceRoots: session.referenceRoots } : {}),
     extraImportPaths,
     systemDirs,
     ...(cpp !== undefined ? { cpp } : {}),

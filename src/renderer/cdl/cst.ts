@@ -127,7 +127,6 @@ export interface GenerateDecl {
 
 export interface SignatureDecl {
   readonly name: string;
-  readonly hasFunctions: boolean;
   readonly functions: readonly SignatureFunctionDecl[];
   readonly line: number;
   readonly column: number;
@@ -274,7 +273,6 @@ export class CdlDocumentBuilder {
           const name = statement.childForFieldName("name");
           if (name) signatures.push({
             name: parentPath === "::" ? name.text : `${parentPath.slice(2)}::${name.text}`,
-            hasFunctions: Boolean(statement.childForFieldName("body")),
             functions: signatureFunctions(statement),
             line: statement.startPosition.row + 1,
             column: statement.startPosition.column + 1,

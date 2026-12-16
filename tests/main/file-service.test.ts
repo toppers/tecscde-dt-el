@@ -442,6 +442,21 @@ describe("FileService", () => {
     });
 
     it.each([
+      ['--cpp "arm-none-eabi-gcc -D TECSGEN -I./cpp -E"', "arm-none-eabi-gcc -D TECSGEN -I./cpp -E"],
+      [`--cpp='"C:\\Program Files\\ARM\\gcc.exe" -E'`, '"C:\\Program Files\\ARM\\gcc.exe" -E'],
+      ['-c"gcc -E"', "gcc -E"],
+    ])("keeps the quoted compiler command together in %s", async (option, cpp) => {
+      const path = join(dir, "quoted.tecsgen-opts");
+      writeFileSync(path, `main.cdl ${option} -I./outer`);
+
+      const result = await new FileService({} as never).parseTecsgenOptionsFile(path);
+
+      expect(result).toEqual({
+        cdlFiles: [join(dir, "main.cdl")], importPaths: ["./outer"], cpp, defineMacros: [], systemDirs: [],
+      });
+    });
+
+    it.each([
       ["-k euc", "euc"],
       ["-keuc", "euc"],
       ["--kcode sjis", "sjis"],

@@ -261,6 +261,7 @@ export async function resolveAllImports(
   systemDirs: readonly string[] = [],
   useManualToolInfo = false,
   optionsCpp?: string,
+  manualRootPaths = existingReferences.map((reference) => reference.path),
 ): Promise<ImportResolutionResult> {
   const mergedToolInfo: ToolInfoTecsgen = { ...toolInfo, importPath: [...(toolInfo.importPath ?? ["."]), ...extraImportPaths] };
   // editablePath自身で種付けする——自己importの循環（A自身への参照）を防ぐ（第7D章7.5.4節）。
@@ -271,7 +272,7 @@ export async function resolveAllImports(
     mergedToolInfo,
     [
       ...extractImportRequests(editableText),
-      ...existingReferences.map((reference): ImportRequest => ({ kind: "manual", specifier: reference.path })),
+      ...manualRootPaths.map((path): ImportRequest => ({ kind: "manual", specifier: path })),
     ],
     new Set(editablePath ? [editablePath] : []),
     existingReferences,

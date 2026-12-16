@@ -97,6 +97,7 @@ export class AppStore {
    */
   /** 第9章9.5節: `TecsgenCommandBuilder`が参照専用ファイルの実パスとして使う。 */
   private referenceFilePaths: readonly string[] = [];
+  private referenceRoots: NonNullable<SessionSnapshot["referenceRoots"]> = { fixed: [], direct: [] };
   /** 第7C章7.7.4節: .tecsgen-opts等から与えられた追加のインポート探索パス。 */
   private extraImportPaths: readonly string[] = [];
   private optionsFilePath: string | undefined;
@@ -197,6 +198,7 @@ export class AppStore {
   getSessionSnapshot(): SessionSnapshot {
     const originalPrimary = this.getDocument().editingFileName;
     return { editablePath: this.path, referencePaths: [...this.referenceFilePaths],
+      ...(this.referenceFilePaths.length ? { referenceRoots: this.referenceRoots } : {}),
       extraImportPaths: [...this.extraImportPaths],
       ...(this.optionsFilePath ? { optionsFilePath: this.optionsFilePath } : {}),
       sourceOrder: [...new Set([
@@ -208,6 +210,15 @@ export class AppStore {
   }
 
   /** 第9章9.5節: `TecsgenCommandBuilder`が参照専用ファイルの実パスとして使う。 */
+  addReferenceRoot(path: string): void {
+    this.referenceRoots = { ...this.referenceRoots, direct: [...this.referenceRoots.direct, path] };
+    this.notify();
+  }
+
+  getReferenceRoots(): NonNullable<SessionSnapshot["referenceRoots"]> {
+    return this.referenceRoots;
+  }
+
   getReferenceFilePaths(): readonly string[] {
     return this.referenceFilePaths;
   }
@@ -532,6 +543,8 @@ export class AppStore {
     portTypeIndex: PortTypeIndex = emptyPortTypeIndex(),
     keepDirty = false,
     systemDirs: readonly string[] = [],
+    referenceRoots = keepDirty ? this.referenceRoots : { fixed: referenceFilePaths, direct: [] },
+    resetSource?: string,
   ): void {
     const previousPrimary = this.getDocument().editingFileName ?? null;
     const nextPrimary = document.editingFileName ?? null;
@@ -543,6 +556,13 @@ export class AppStore {
     if (!keepDirty) this.documentEpoch++;
     this.documentRevision++;
     if (!keepDirty) { this.savedStates.clear(); this.savedSequences.clear(); }
+    if (resetSource !== undefined) this.savedStates.delete(resetSource);
+    for (const key of this.savedStates.keys()) {
+      if (key !== nextPrimary && key !== null && !referenceFilePaths.includes(key)) {
+        this.savedStates.delete(key);
+        this.savedSequences.delete(key);
+      }
+    }
     for (const key of this.sourceKeys()) {
       if (!this.savedStates.has(key)) this.savedStates.set(key, sourceSaveState(document, key));
     }
@@ -552,6 +572,7 @@ export class AppStore {
     this.loadDiagnostics = loadDiagnostics;
     this.referenceSources = referenceSources;
     this.referenceFilePaths = referenceFilePaths;
+    this.referenceRoots = referenceRoots;
     this.extraImportPaths = extraImportPaths;
     this.optionsFilePath = optionsFilePath;
     this.systemDirs = systemDirs;

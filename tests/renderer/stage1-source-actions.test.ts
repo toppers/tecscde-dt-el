@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppStore } from "../../src/renderer/app/store";
-import { addAsReference, applyOpenResult, newDocument, save, saveAs } from "../../src/renderer/app/file-actions";
+import { addAsReference, applyOpenResult, newDocument, removeReference, save, saveAs } from "../../src/renderer/app/file-actions";
 import { AddCellCommand, DeleteCommand, EditAttrCommand, MoveCellsCommand } from "../../src/renderer/commands/cell-commands";
 import { CdlSerializer } from "../../src/renderer/cdl/serializer";
 import { asCellId } from "../../src/renderer/model/ids";
@@ -15,6 +15,7 @@ function setup() {
   const gateway = {
     resolveImports: vi.fn(async (_source: string, _requests: readonly ImportRequest[], _options: ImportResolutionOptions): Promise<ResolvedImport[]> => []),
     save: vi.fn(async (_path: string, _content: string) => {}),
+    readDefinitionFile: vi.fn(async (path: string) => ({ path, content: reference })),
     saveAs: vi.fn(async (_content: string, _name: string) => "/new.cdl"),
     saveSession: vi.fn(async () => {}), confirmDiscardChanges: vi.fn(async () => true),
   };
@@ -26,6 +27,67 @@ async function load(store: AppStore, file: FileGateway) {
 }
 
 describe("stage1 source actions", () => {
+  it.each(["discard", "save"] as const)("removes and re-adds a directly loaded CDL after %s", async (choice) => {
+    const { store, gateway, file } = setup();
+    await applyOpenResult(store, file, tool, { editable: { path: "/main.cdl", content: main }, references: [] });
+    let disk = reference;
+    gateway.resolveImports.mockImplementation(async (_source, requests) => requests.map((request) => ({
+      request, canonicalPath: "/ref.cdl", content: disk,
+    })));
+    gateway.save.mockImplementation(async (_path, content) => { disk = content; });
+    await addAsReference(store, file, tool, "/ref.cdl");
+    store.dispatch(new EditAttrCommand(asCellId("Ref"), "count", "42"));
+    store.dispatch(new MoveCellsCommand([asCellId("Main")], 5, 0));
+    const before = store.getDocument();
+    await removeReference(store, file, tool, "/ref.cdl", async () => "cancel");
+    expect(store.getDocument()).toEqual(before);
+    await removeReference(store, file, tool, "/ref.cdl", async () => choice);
+    expect(store.getReferenceFilePaths()).toEqual([]);
+    expect(store.getSessionSnapshot().sourceOrder).toEqual(["/main.cdl"]);
+    expect(store.getDocument().getCell(asCellId("Main"))).toEqual(before.getCell(asCellId("Main")));
+    expect(store.isSourceDirty("/main.cdl")).toBe(true);
+    expect(gateway.save).toHaveBeenCalledTimes(choice === "save" ? 1 : 0);
+    await addAsReference(store, file, tool, "/ref.cdl");
+    expect(store.getDocument().getCell(asCellId("Ref"))?.attrs.count).toBe(choice === "save" ? "42" : "1");
+    expect(store.isSourceDirty("/ref.cdl")).toBe(false);
+  });
+
+  it("keeps a CDL reachable through import when its direct root is removed", async () => {
+    const { store, gateway, file } = setup();
+    gateway.resolveImports.mockImplementation(async (_source, requests) => requests.map((request) => ({
+      request, canonicalPath: "/ref.cdl", content: reference,
+    })));
+    await applyOpenResult(store, file, tool, {
+      editable: { path: "/main.cdl", content: 'import("ref.cdl"); ' + main }, references: [],
+    });
+    expect(store.getReferenceRoots().direct).toEqual([]);
+    await addAsReference(store, file, tool, "/ref.cdl");
+    expect(store.getReferenceRoots().direct).toEqual(["/ref.cdl"]);
+    await removeReference(store, file, tool, "/ref.cdl", async () => "cancel");
+    expect(store.getSessionSnapshot().referenceRoots?.direct).toEqual([]);
+    expect(store.getReferenceFilePaths()).toEqual(["/ref.cdl"]);
+    expect(store.getDocument().getCell(asCellId("Ref"))).toBeDefined();
+  });
+
+  it("preserves the active document on write failure and when a remaining cell depends on the reference", async () => {
+    const { store, gateway, file } = setup();
+    gateway.resolveImports.mockImplementation(async (_source, requests) => requests.map((request) => ({
+      request, canonicalPath: "/ref.cdl", content: reference,
+    })));
+    await applyOpenResult(store, file, tool, { editable: { path: "/main.cdl", content: main }, references: [] });
+    await addAsReference(store, file, tool, "/ref.cdl");
+    store.dispatch(new EditAttrCommand(asCellId("Ref"), "count", "42"));
+    const before = store.getDocument();
+    gateway.save.mockRejectedValueOnce(new Error("write failed"));
+    await expect(removeReference(store, file, tool, "/ref.cdl", async () => "save")).rejects.toThrow("write failed");
+    expect(store.getDocument()).toEqual(before);
+    store.dispatch(new AddCellCommand("tRef", 20, 30));
+    const dependent = store.getDocument();
+    await expect(removeReference(store, file, tool, "/ref.cdl", async () => "discard")).rejects.toThrow("依存関係");
+    expect(store.getDocument()).toEqual(dependent);
+    expect(store.isSourceDirty("/ref.cdl")).toBe(true);
+  });
+
   it("writes only the changed reference after deleting its cell", async () => {
     const { store, gateway, file } = setup();
     await load(store, file);

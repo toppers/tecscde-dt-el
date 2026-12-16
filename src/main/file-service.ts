@@ -22,6 +22,7 @@ import { destinationKey, fileWrites, type WriteReceipt } from "./write-queue.js"
 import { isUnderAny } from "../shared/path-under.js";
 import { PdfExporter } from "./pdf-exporter.js";
 import { CdlFileLists } from "./cdl-file-list.js";
+import { splitCommand } from "./tecsgen-path-resolver.js";
 
 // 第7C章7.7.4節（#10）: tecsgenオプション形式ファイルもファイルブラウザに列挙する。
 // 三形式とも大文字小文字を区別せず、I/O用の元パス表記を維持する。
@@ -356,12 +357,10 @@ export class FileService {
     } catch {
       text = buf.toString("utf-8");
     }
-    const tokens = text
+    const tokens = splitCommand(text
       .split(/\r?\n/)
       .filter((line) => !line.trim().startsWith("#"))
-      .join(" ")
-      .split(/\s+/)
-      .filter((t) => t.length > 0);
+      .join(" "));
 
     const cdlFiles: string[] = [];
     const importPaths: string[] = [];

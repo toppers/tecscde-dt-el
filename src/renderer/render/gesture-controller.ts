@@ -659,6 +659,7 @@ export class GestureController {
       meta: e.metaKey,
       alt: e.altKey,
     });
+    let down: { clientX: number; clientY: number; point: Point } | undefined;
 
     const updateCursor = (p: Point): void => {
       if (svg.style.cursor === "grab" || svg.style.cursor === "grabbing") return;
@@ -672,6 +673,7 @@ export class GestureController {
       e.preventDefault();
       svg.focus({ preventScroll: true });
       const pt = toModel(e);
+      down = { clientX: e.clientX, clientY: e.clientY, point: pt };
       this.pointerDown(pt, modsOf(e));
       updateCursor(pt);
     };
@@ -681,7 +683,9 @@ export class GestureController {
       updateCursor(pt);
     };
     const onUp = (e: MouseEvent): void => {
-      const pt = toModel(e);
+      // Selecting a cell can move the canvas when the property panel opens.
+      const pt = down?.clientX === e.clientX && down.clientY === e.clientY ? down.point : toModel(e);
+      down = undefined;
       this.pointerUp(pt);
       updateCursor(pt);
     };

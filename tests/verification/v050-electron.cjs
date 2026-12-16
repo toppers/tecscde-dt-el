@@ -1,6 +1,6 @@
 // Build first. Pass a packaged executable to run the same checks on an installation.
 const assert = require("node:assert/strict");
-const { spawn } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { mkdtempSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { createServer } = require("node:net");
@@ -22,8 +22,9 @@ async function start(directory, optionsFile) {
   await once(server, "listening");
   const port = server.address().port;
   await new Promise((done) => server.close(done));
-  const exe = process.argv[2] ? resolve(process.argv[2]) : require("electron");
-  const entry = process.argv[2] ? [] : [resolve(__dirname, "../..")];
+  const packaged = process.argv.slice(2).find((value) => !value.startsWith("--"));
+  const exe = packaged ? resolve(packaged) : require("electron");
+  const entry = packaged ? [] : [resolve(__dirname, "../..")];
   const arguments_ = [...entry, "--remote-debugging-port=" + port, "--inspect=127.0.0.1:0",
     "--user-data-dir=" + join(directory, "profile")];
   if (optionsFile) arguments_.push(optionsFile);
@@ -155,11 +156,15 @@ async function verifyDialog(app, click) {
           clickable: document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === close,
         };
       });
-      return { viewport: [innerWidth, innerHeight], samples };
+      const version = document.querySelector("#information-version").textContent;
+      if (!version.includes("バージョン: 0.5.0")) return null;
+      return { viewport: [innerWidth, innerHeight], samples, version };
     })()`));
     assert.ok(measurements.samples[1].scrollTop > 0);
     assert.ok(measurements.samples[2].scrollTop > measurements.samples[1].scrollTop);
     assert.ok(measurements.samples.every(({ clickable }) => clickable));
+    const expectedCommit = process.env.TECSCDE_V050_TEST_COMMIT;
+    if (expectedCommit) assert.ok(measurements.version.includes("Commit: " + expectedCommit));
     sizes.push(measurements.viewport);
     if (height === 730) {
       await click(".information-footer button");
@@ -242,7 +247,7 @@ async function verify(directory) {
   }
 }
 
-async function verifyClose(directory, useMenu) {
+async function verifyClose(directory, useMenu, nativeTitleBar = false) {
   const options = join(directory, "fixture.tecsgen-opts");
   const requestClose = useMenu ? `
     const exit = electron.Menu.getApplicationMenu().items.find(item => item.label === "ファイル").submenu.items[0];
@@ -252,6 +257,15 @@ async function verifyClose(directory, useMenu) {
   for (const dirty of [false, true]) {
     const app = await start(directory, options);
     try {
+      const nativeClose = nativeTitleBar && !useMenu;
+      const handle = nativeClose ? await app.main("return win.getNativeWindowHandle().readBigUInt64LE().toString();") : undefined;
+      const closeFromTitleBar = () => {
+        // WM_SYSCOMMAND/SC_CLOSE follows the Windows title-bar close path.
+        const command = `$ProgressPreference = 'SilentlyContinue'
+          Add-Type -Name Native -Namespace Test -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);'
+          if (-not [Test.Native]::PostMessage([IntPtr]${handle}, 0x112, [IntPtr]0xF060, [IntPtr]::Zero)) { exit 1 }`;
+        execFileSync("powershell.exe", ["-NoProfile", "-EncodedCommand", Buffer.from(command, "utf16le").toString("base64")], { windowsHide: true });
+      };
       const { cells, click } = diagram(app);
       await waitFor("Close fixture did not load", async () => (await cells()).includes("mainCell"));
       if (dirty) {
@@ -270,7 +284,8 @@ async function verifyClose(directory, useMenu) {
         assert.equal(await app.main("return electron.Menu.getApplicationMenu()"), null);
       }
       if (dirty) {
-        await app.main(requestClose);
+        if (nativeClose) closeFromTitleBar();
+        else await app.main(requestClose);
         const prompts = await waitFor("Missing unsaved changes prompt", async () => {
           const prompts = await app.main("return closeConfirmations");
           return prompts.length ? prompts : null;
@@ -282,14 +297,177 @@ async function verifyClose(directory, useMenu) {
           electron.dialog.showMessageBox = () => { throw new Error("Unexpected confirmation for a clean document"); };
         `);
       }
-      await app.main(`setTimeout(() => { ${requestClose} }, 100);`);
-      app.disconnectMain();
+      if (nativeClose) {
+        app.disconnectMain();
+        closeFromTitleBar();
+      } else {
+        await app.main(`setTimeout(() => { ${requestClose} }, 100);`);
+        app.disconnectMain();
+      }
       assert.equal(await Promise.race([app.exited, delay(7000, false)]), true);
     } finally {
       await app.stop();
     }
   }
-  console.log(`PASS: ${useMenu ? "File → Exit" : "BrowserWindow.close"}, clean exit, cancel and discard`);
+  const route = useMenu ? "File → Exit" : nativeTitleBar ? "Windows title-bar close" : "BrowserWindow.close";
+  console.log(`PASS: ${route}, clean exit, cancel and discard`);
+}
+
+async function verifyV060(directory) {
+  const { main, reference, options } = fixture(directory);
+  writeFileSync(main, readFileSync(main, "utf8").replace("celltype tMain {", "signature sEmpty {}; celltype tMain { entry sEmpty eMain;"));
+  writeFileSync(reference, readFileSync(reference, "utf8").replace("celltype tRef {", "celltype tRef { [optional] call sEmpty cMain;")
+    .replace("value = 2;", "value = 2; cMain = mainCell.eMain;"));
+  const extra = join(directory, "extra.cdl");
+  const importer = join(directory, "importer.cdl");
+  const original = "celltype tExtra { attr { int value; }; }; cell tExtra Extra { value = 1; };";
+  writeFileSync(extra, original);
+  writeFileSync(importer, 'import("extra.cdl");');
+  let app = await start(directory, options);
+  const press = (selector) => app.evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); true`);
+  const cells = () => diagram(app).cells();
+  const displayed = (selector) => app.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
+  const addReference = (name) => app.evaluate(`Array.from(document.querySelectorAll("#file-browser [data-path]")).find(
+    (row) => row.dataset.path.endsWith(${JSON.stringify(name)})).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })); true`);
+  const closeFileBrowser = () => app.evaluate('document.querySelector("#file-browser").closest("dialog").close(); true');
+  const assertClean = async (phase) => {
+    const state = await app.evaluate(`(() => {
+      const details = document.querySelector("#save-targets");
+      details.open = true;
+      details.dispatchEvent(new Event("toggle"));
+      const targets = document.querySelector("#save-target-list").textContent;
+      details.open = false;
+      return { dirty: document.querySelector("#status-file").classList.contains("dirty"),
+        targets };
+    })()`);
+    assert.equal(state.dirty, false, `${phase}: ${state.targets}`);
+  };
+  try {
+    await waitFor("V0.6.0 fixture did not load", async () => (await cells()).includes("mainCell"));
+    await assertClean("loaded fixture");
+    await app.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 730, deviceScaleFactor: 1, mobile: false });
+    await assertClean("resized window");
+    await diagram(app).click('[data-cell-id="mainCell"] .cell-rect');
+    await assertClean("selected main cell");
+    await press("#property-panel [data-show-definition]");
+    const verifyCentered = async (title) => {
+      const position = await waitFor(title, () => app.evaluate(`(() => {
+        const dialog = document.querySelector(".definition-file-window");
+        if (!dialog.open || !dialog.querySelector("pre").textContent || dialog.querySelector("h2").textContent !== ${JSON.stringify(title)}) return null;
+        const { x, y, width, height } = dialog.getBoundingClientRect();
+        return [x + width / 2 - innerWidth / 2, y + height / 2 - innerHeight / 2];
+      })()`));
+      assert.ok(position.every(offset => Math.abs(offset) < 2), JSON.stringify(position));
+      await press("[data-close-definition]");
+    };
+    await verifyCentered("セル定義ファイルウィンドウ");
+    await assertClean("cell dialog");
+    await press("[data-action=openCelltypes]");
+    await press("[data-celltype-details=tMain]");
+    await press("#celltype-details-dialog [data-show-definition]");
+    await verifyCentered("セルタイプ定義ファイルウィンドウ");
+    await assertClean("definition dialogs");
+    console.log("PASS F1: both definition dialogs centered after source load");
+
+    await waitFor("Read-only badge unavailable", () => displayed('[data-cell-id="readOnlyCell"] .cell-status-badges'));
+    await press("#filter-status-symbols");
+    assert.equal(await displayed("#canvas .cell-status-badges"), false);
+    await press("#filter-status-symbols");
+    assert.equal(await displayed('[data-cell-id="readOnlyCell"] .cell-status-badges'), true);
+    await assertClean("status toggle");
+    console.log("PASS F2: toggling state badges on the canvas");
+
+    const entry = await app.evaluate(`(() => {
+      const port = document.querySelector('[data-cell-id="mainCell"] .port-symbol-eport');
+      const join = document.querySelector('[data-join-id="refCell.cMain"] .join-line');
+      const { e, f } = port.parentElement.transform.baseVal.getItem(0).matrix;
+      const end = join.points.getItem(join.points.numberOfItems - 1);
+      return { fill: getComputedStyle(port).fill, endpointDistance: Math.hypot(end.x - e, end.y - f) };
+    })()`);
+    assert.equal(entry.fill, "rgb(51, 51, 51)");
+    assert.ok(entry.endpointDistance < 0.01);
+    console.log("PASS F3: filled entry port and its existing connection");
+
+    for (const percent of [125, 75]) {
+      await app.evaluate(`(() => {
+        const slider = document.querySelector("#zoom-slider");
+        slider.value = "${percent}";
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`);
+      assert.match(await app.evaluate('document.querySelector("#status-zoom").textContent'), new RegExp(percent + "%"));
+    }
+    console.log("PASS F7 #1: zoom status follows zoom in and out");
+
+    await app.main(`electron.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [${JSON.stringify(directory)}] });`);
+    await press("[data-action=openFileBrowser]");
+    await press("[data-action=chooseFolder]");
+    await waitFor("extra CDL not listed", () => displayed('#file-browser [data-path$="extra.cdl"]'));
+    await assertClean("before addition");
+    await addReference("extra.cdl");
+    await waitFor("extra CDL not loaded", async () => (await cells()).includes("Extra"));
+    await assertClean("addition");
+    await app.evaluate(`(() => {
+      const input = document.querySelector("#search-input");
+      input.value = "Extra";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    })()`);
+    await waitFor("extra CDL missing from search", () => app.evaluate('document.querySelector("#search-results").textContent.includes("Extra")'));
+    await closeFileBrowser();
+    await diagram(app).click('[data-cell-id="Extra"] .cell-rect');
+    await press("[data-action=deleteCells]");
+    await press("[data-action=openFileBrowser]");
+    await press("[data-remove-reference]");
+    await press('dialog[open][data-reference-removal] [value=cancel]');
+    await waitFor("cancel did not close the prompt", async () => !await displayed('dialog[open][data-reference-removal] [value=cancel]'));
+    assert.equal(await displayed("[data-remove-reference]"), true);
+    await press("[data-remove-reference]");
+    await press('dialog[open][data-reference-removal] [value=discard]');
+    await waitFor("extra CDL not removed", async () => !await displayed("[data-remove-reference]")).catch(async (error) => {
+      throw new Error(error.message + ": " + await app.evaluate(`JSON.stringify({
+        status: document.querySelector("#status-message").textContent,
+        diagnostics: document.querySelector("#diagnostics-panel").textContent,
+        dialogs: Array.from(document.querySelectorAll("dialog[open]"), dialog => dialog.textContent)
+      })`), { cause: error });
+    });
+    assert.equal(readFileSync(extra, "utf8"), original);
+    assert.equal(await app.evaluate('document.querySelector("#search-results").textContent.includes("Extra")'), false);
+    await assertClean("removal after discard");
+    await app.main("setTimeout(() => win.close(), 100);");
+    app.disconnectMain();
+    assert.equal(await Promise.race([app.exited, delay(7000, false)]), true);
+    app = await start(directory);
+    await waitFor("primary not restored", async () => (await cells()).includes("mainCell"));
+    assert.equal((await cells()).includes("Extra"), false);
+    await press("[data-action=openFileBrowser]");
+    await waitFor("file browser root not restored", () => displayed('#file-browser [data-path$="extra.cdl"]'));
+    await addReference("extra.cdl");
+    await waitFor("extra CDL not re-added", async () => (await cells()).includes("Extra"));
+    await closeFileBrowser();
+    await diagram(app).click('[data-cell-id="Extra"] .cell-rect');
+    await press("[data-action=deleteCells]");
+    await press("[data-action=openFileBrowser]");
+    await press("[data-remove-reference]");
+    await press('dialog[open][data-reference-removal] [value=save]');
+    await waitFor("extra CDL not saved and removed", async () => !await displayed("[data-remove-reference]"));
+    assert.doesNotMatch(readFileSync(extra, "utf8"), /cell tExtra Extra/);
+    writeFileSync(extra, original);
+    await addReference("importer.cdl");
+    await waitFor("imported cell not loaded", async () => (await cells()).includes("Extra"));
+    await addReference("extra.cdl");
+    const extraRemove = '[data-remove-reference$="extra.cdl"]';
+    await waitFor("imported CDL not listed as a direct reference", () => displayed(extraRemove));
+    await press(extraRemove);
+    await waitFor("direct reference not removed", async () => !await displayed(extraRemove));
+    assert.ok((await cells()).includes("Extra"));
+    await press('[data-remove-reference$="importer.cdl"]');
+    await waitFor("orphaned import still loaded", async () => !(await cells()).includes("Extra"));
+    assert.equal(readFileSync(extra, "utf8"), original);
+    console.log("PASS F4: add, search, cancel, discard, restore, re-add, save, remove, retain reachable import");
+  } finally {
+    await app.stop();
+  }
 }
 
 async function verifyPartialSave(directory) {
@@ -326,9 +504,43 @@ async function verifyPartialSave(directory) {
   }
 }
 
+async function verifyDiagnosticSource(directory) {
+  mkdirSync(directory);
+  const source = join(directory, "diagnostic.cdl");
+  writeFileSync(source, "// 診断ソースを確認する\r\n\t/* 日本語 */ }\r\n");
+  const app = await start(directory, source);
+  try {
+    await waitFor("No diagnostic with a source location", () => app.evaluate(`(() => {
+      const rows = document.querySelectorAll("#diagnostics-panel tr");
+      return [...rows].some(row => row.textContent.includes("diagnostic.cdl:2")
+        && row.querySelector("[data-diag-source]"));
+    })()`));
+    await app.evaluate(`(() => {
+      document.querySelector("#status-diag").click();
+      const rows = document.querySelectorAll("#diagnostics-panel tr");
+      const row = [...rows].find(row => row.textContent.includes("diagnostic.cdl:2")
+        && row.querySelector("[data-diag-source]"));
+      row.querySelector("[data-diag-source]").click();
+    })()`);
+    await waitFor("Diagnostic source was not highlighted", () => app.evaluate(`(() => {
+      const line = document.querySelector(".definition-file-window .diagnostic-source-line");
+      return line?.textContent.includes("/* 日本語 */ }") && line.querySelector(".diagnostic-source-caret") !== null;
+    })()`));
+    console.log("PASS: diagnostic source jump opened the expected line and caret");
+  } finally {
+    await app.stop();
+  }
+}
+
 async function run() {
   const directory = mkdtempSync(join(tmpdir(), "tecscde-v050-"));
   try {
+    if (process.argv.includes("--v060")) {
+      await verifyV060(directory);
+      await verifyClose(directory, false, true);
+      await verifyClose(directory, true);
+      return;
+    }
     if (process.argv[3] === "--baseline-close") {
       fixture(directory);
       await verifyClose(directory, false);
@@ -338,6 +550,7 @@ async function run() {
     await verifyClose(directory, false);
     await verifyClose(directory, true);
     await verifyPartialSave(join(directory, "partial-save"));
+    await verifyDiagnosticSource(join(directory, "diagnostic-source"));
   } finally {
     rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }

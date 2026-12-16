@@ -366,6 +366,13 @@
         background: var(--panel); color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.22);
       }
       .celltype-details-dialog::backdrop { background: rgba(0,0,0,.3); }
+      .definition-file-window {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        height: fit-content;
+        z-index: 31;
+      }
       #canvas-area {
         flex: 1;
         position: relative;
@@ -902,7 +909,7 @@
               <option value="hide">非表示</option>
             </select>
           </label>
-          <label title="記号（RO / ! / U）を表示する（V0.3.1）"><input type="checkbox" id="filter-status-symbols" checked /> 記号</label>
+          <label><input type="checkbox" id="filter-status-symbols" checked /> セル状態記号</label>
           <label title="セル名・セルタイプ名の名前空間表示方式">名前空間
             <select id="filter-namespace" aria-label="名前空間表示">
               <option value="show">表示</option>

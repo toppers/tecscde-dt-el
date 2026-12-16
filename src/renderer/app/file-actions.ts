@@ -9,7 +9,7 @@ import { CdlSerializer } from "../cdl/serializer";
 import { W_CODES } from "../cdl/messages";
 import { TecsgenCommandBuilder } from "../tecsgen/command-builder";
 import { describeLaunchFailure, describeTecsgenFailure } from "../tecsgen/failure-summary";
-import type { GeneratedCdlFile, LogAppendResult, OpenFileEntry, OpenResult, PluginTypeSource, ToolSettings } from "../../shared/ipc-types.js";
+import type { GeneratedCdlFile, LogAppendResult, OpenFileEntry, OpenResult, PluginTypeSource, ReferenceRoots, ToolSettings } from "../../shared/ipc-types.js";
 import type { FileGateway } from "../gateways/file-gateway";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway";
 import {
@@ -227,6 +227,7 @@ export async function applyOpenResult(
     portTypeIndex,
     false,
     systemDirs,
+    result.referenceRoots ?? { fixed: result.references.map(({ path }) => path), direct: [] },
   );
   // 読み込み直後は図の中心を表示中心にしておく（panCenter 初期値 {0,0} だと左上寄り）。
   const { width, height } = document.paper.contentSize();
@@ -352,7 +353,13 @@ export async function addAsReference(
     if (store.isClosing && !await store.canApplyLoad(guard)) return;
     const editablePath = store.filePath;
     const existingPaths = store.getReferenceFilePaths();
-    if (path === editablePath || existingPaths.includes(path)) return;
+    const roots = store.getReferenceRoots();
+    if (path === editablePath || roots.fixed.includes(path) || roots.direct.includes(path)) return;
+    if (existingPaths.includes(path)) {
+      store.addReferenceRoot(path);
+      await gateway.saveSession(store.getSessionSnapshot());
+      return;
+    }
 
     const toolInfo = store.getDocument().toolInfoTecsgen;
     const extraImportPaths = store.getExtraImportPaths();
@@ -382,58 +389,18 @@ export async function addAsReference(
       return;
     }
 
-    const mergedSources = new Map(store.getReferenceSources());
-    for (const referencePath of store.getReferenceFilePaths()) {
-      // 閲覧のみのシステム定義CDLはテンプレートを持たない（書き戻さない）ので、読み込んだ原文をそのまま使う。
-      if (!store.getDocument().sourceTemplates.has(referencePath)) continue;
-      mergedSources.set(referencePath, CdlSerializer.serializeSource(store.getDocument(), referencePath));
-    }
+    const mergedSources = currentReferenceText(store);
     for (const r of discovered) mergedSources.set(r.path, r.content);
 
-    const editableText = CdlSerializer.serialize(store.getDocument()); // 未保存の変更を含む現在の内容
-    const allReferences = [...mergedSources.entries()].map(([referencePath, content]) => ({ path: referencePath, content }));
+    const editableText = CdlSerializer.serialize(store.getDocument());
+    const allReferences = [...mergedSources].map(([path, content]) => ({ path, content }));
     const { diagnostics: allImportDiagnostics, cdeclResults } = await resolveAllImports(
       gateway, tecsgenGateway, editablePath, editableText, toolInfo, contextPaths, allReferences, store.getSystemDirs(), true, optionsCpp,
     );
     if (!await store.canApplyLoad(guard)) return;
-    // An empty key is only a transient loader input for the in-memory primary;
-    // it never enters the session or ordinary reference paths.
-    const primaryKey = editablePath ?? "";
-    const sourceTexts = new Map([...mergedSources, [primaryKey, editableText] as const]);
-    const sourceOrder = [...new Set([
-      ...store.getDocument().sourceOrder.map((key) => key === store.getDocument().primarySourceKey ? primaryKey : key)
-        .filter((key) => sourceTexts.has(key)), ...sourceTexts.keys(),
-    ])];
-    const sources: CdlSource[] = [
-      ...sourceOrder.map((p) => ({ text: sourceTexts.get(p)!, fileName: baseName(p), sourcePath: p, editable: true })),
-      ...store.getGeneratedTypeSources().map((source) => ({
-        text: source.content,
-        fileName: source.fileName.startsWith("plugin:") ? source.fileName : `plugin:${source.fileName}`,
-        editable: false,
-        generated: true,
-      })),
-    ];
-    const { document: loaded, diagnostics, portTypeIndex } = CdlDocumentLoader.loadSources(sources, {
-      cdeclResults: new Map([...addedCdeclResults, ...cdeclResults]),
-      systemDirs: store.getSystemDirs(), allowEditSystemDefined: store.getAllowEditSystemDefined(),
-      primarySourceKey: primaryKey,
-    });
-    const document = TecscdeDocument.build({
-      cells: new Map(loaded.cellValues().map((cell) => [cell.id,
-        editablePath === null && cell.locale === "" ? Cell.create({ ...cell, locale: undefined }) : cell])),
-      joins: new Map(loaded.joinValues().map((join) => [join.id, join])),
-      celltypes: new Map(loaded.celltypeValues().map((type) => [type.name, type])),
-      regions: loaded.regions, toolInfoTecsgen: loaded.toolInfoTecsgen, paper: loaded.paper,
-      referenceFiles: loaded.referenceFiles, primarySourceKey: editablePath,
-      editingFileName: editablePath ?? undefined,
-      sourceOrder: sourceOrder.filter((key) => key !== ""),
-      sourceTemplate: store.getDocument().sourceTemplate ?? loaded.sourceTemplate,
-      sourceTemplates: new Map([
-        ...loaded.sourceTemplates,
-        ...[...store.getDocument().sourceTemplates].filter(([key]) => sourceTexts.has(key)),
-      ].filter(([key]) => key !== "")),
-      preservedImports: loaded.preservedImports, unknownToolInfoTecscde: loaded.unknownToolInfoTecscde,
-    });
+    const { document, diagnostics, portTypeIndex, referencePaths } = buildReferenceDocument(
+      store, mergedSources, editableText, new Map([...addedCdeclResults, ...cdeclResults]),
+    );
     if (!await store.canApplyLoad(guard) || !store.isLoadCurrent(guard)) return;
     store.loadDocument(
       document,
@@ -441,7 +408,7 @@ export async function addAsReference(
       [...allImportDiagnostics, ...importDiagnostics.filter((first) =>
         !allImportDiagnostics.some((later) => first.code === later.code && first.message === later.message)
       ), ...diagnostics],
-      sourceOrder.filter((key) => key !== primaryKey),
+      referencePaths,
       mergedSources,
       extraImportPaths,
       store.getOptionsFilePath(),
@@ -449,6 +416,7 @@ export async function addAsReference(
       portTypeIndex,
       true,
       store.getSystemDirs(),
+      { fixed: store.getReferenceRoots().fixed, direct: [...store.getReferenceRoots().direct, discovered[0]!.path] },
     );
     const { width, height } = document.paper.contentSize();
     store.setView(ViewState.initial().panTo({ x: width / 2, y: height / 2 }));
@@ -456,6 +424,144 @@ export async function addAsReference(
   } catch (error) {
     if (await store.canApplyLoad(guard) && store.isLoadCurrent(guard)) throw error;
   }
+}
+
+function currentReferenceText(store: AppStore): Map<string, string> {
+  const mergedSources = new Map(store.getReferenceSources());
+  for (const referencePath of store.getReferenceFilePaths()) {
+    // 閲覧のみのシステム定義CDLはテンプレートを持たない（書き戻さない）ので、読み込んだ原文をそのまま使う。
+    if (!store.getDocument().sourceTemplates.has(referencePath)) continue;
+    mergedSources.set(referencePath, CdlSerializer.serializeSource(store.getDocument(), referencePath));
+  }
+  return mergedSources;
+}
+
+function buildReferenceDocument(
+  store: AppStore,
+  mergedSources: ReadonlyMap<string, string>,
+  editableText: string,
+  cdeclResults: ImportResolutionResult["cdeclResults"],
+  resetSource?: string,
+) {
+  const editablePath = store.filePath;
+  // An empty key is only a transient loader input for the in-memory primary;
+  // it never enters the session or ordinary reference paths.
+  const primaryKey = editablePath ?? "";
+  const sourceTexts = new Map([...mergedSources, [primaryKey, editableText] as const]);
+  const sourceOrder = [...new Set([
+    ...store.getDocument().sourceOrder.map((key) => key === store.getDocument().primarySourceKey ? primaryKey : key)
+      .filter((key) => sourceTexts.has(key)), ...sourceTexts.keys(),
+  ])];
+  const sources: CdlSource[] = [
+    ...sourceOrder.map((p) => ({ text: sourceTexts.get(p)!, fileName: baseName(p), sourcePath: p, editable: true })),
+    ...store.getGeneratedTypeSources().map((source) => ({
+      text: source.content,
+      fileName: source.fileName.startsWith("plugin:") ? source.fileName : `plugin:${source.fileName}`,
+      editable: false,
+      generated: true,
+    })),
+  ];
+  const { document: loaded, diagnostics, portTypeIndex } = CdlDocumentLoader.loadSources(sources, {
+    cdeclResults,
+    systemDirs: store.getSystemDirs(), allowEditSystemDefined: store.getAllowEditSystemDefined(),
+    primarySourceKey: primaryKey,
+  });
+  const document = TecscdeDocument.build({
+    cells: new Map(loaded.cellValues().map((cell) => [cell.id,
+      editablePath === null && cell.locale === "" ? Cell.create({ ...cell, locale: undefined }) : cell])),
+    joins: new Map(loaded.joinValues().map((join) => [join.id, join])),
+    celltypes: new Map(loaded.celltypeValues().map((type) => [type.name, type])),
+    regions: loaded.regions, toolInfoTecsgen: loaded.toolInfoTecsgen, paper: loaded.paper,
+    referenceFiles: loaded.referenceFiles, primarySourceKey: editablePath,
+    editingFileName: editablePath ?? undefined,
+    sourceOrder: sourceOrder.filter((key) => key !== ""),
+    sourceTemplate: store.getDocument().sourceTemplate ?? loaded.sourceTemplate,
+    sourceTemplates: new Map([
+      ...loaded.sourceTemplates,
+      ...[...store.getDocument().sourceTemplates].filter(([key]) => sourceTexts.has(key) && key !== resetSource),
+    ].filter(([key]) => key !== "")),
+    preservedImports: loaded.preservedImports, unknownToolInfoTecscde: loaded.unknownToolInfoTecscde,
+  });
+  return { document, diagnostics, portTypeIndex, referencePaths: sourceOrder.filter((key) => key !== primaryKey) };
+}
+
+export async function removeReference(
+  store: AppStore,
+  gateway: FileGateway,
+  tecsgenGateway: TecsgenGateway,
+  path: string,
+  confirm: (path: string) => Promise<"save" | "discard" | "cancel">,
+): Promise<void> {
+  const roots = store.getReferenceRoots();
+  if (!roots.direct.includes(path)) return;
+  const guard = store.beginLoad();
+  const current = store.getDocument();
+  const references = currentReferenceText(store);
+  let resetSource: string | undefined;
+  if (store.isSourceDirty(path)) {
+    const choice = await confirm(path);
+    if (choice === "cancel" || !await store.canApplyLoad(guard)) return;
+    if (choice === "save") {
+      const ticket = store.createSaveTicket(path, references.get(path)!);
+      await store.trackSave(async () => {
+        const receipt = await store.trackSourceWrite(ticket, path, () => gateway.save(path, ticket.content));
+        store.recordSaved(ticket, path, false, receipt?.writeSequence);
+      });
+    } else {
+      references.set(path, (await gateway.readDefinitionFile(path)).content);
+      resetSource = path;
+    }
+  }
+  if (!await store.canApplyLoad(guard)) return;
+  const nextRoots: ReferenceRoots = { fixed: roots.fixed, direct: roots.direct.filter((root) => root !== path) };
+  const optionsPath = store.getOptionsFilePath();
+  const extra = store.getExtraImportPaths();
+  const systemDirs = store.getSystemDirs();
+  const mainText = CdlSerializer.serialize(current);
+  const known = [...references].map(([path, content]) => ({ path, content }));
+  const imports = await resolveAllImports(
+    gateway, tecsgenGateway, store.filePath, mainText, current.toolInfoTecsgen,
+    contextImportPaths(extra, optionsPath), known, systemDirs, true,
+    optionsPath ? await optionsCppOf(gateway, optionsPath) : undefined,
+    [...new Set([...nextRoots.fixed, ...nextRoots.direct])],
+  );
+  if (!await store.canApplyLoad(guard)) return;
+  const retained = new Map(imports.references.map(({ path, content }) => [path, content]));
+  for (const key of references.keys()) {
+    if (!retained.has(key) && key !== path && store.isSourceDirty(key)) {
+      throw new Error(`参照の解除で未保存のファイルが外れます: ${key}`);
+    }
+  }
+  const next = buildReferenceDocument(store, retained, mainText, imports.cdeclResults, resetSource);
+  const retainedCell = (cell: Cell) => (cell.locale ?? null) === current.primarySourceKey || retained.has(cell.locale ?? "");
+  const losesCell = current.cellValues().some((cell) => {
+    if (!retainedCell(cell) || (resetSource !== undefined && cell.locale === resetSource)) return false;
+    const candidate = next.document.getCell(cell.id);
+    return candidate?.celltypeName !== cell.celltypeName || (!cell.celltypeUnresolved && candidate.celltypeUnresolved);
+  });
+  const losesJoin = current.joinValues().some((join) => {
+    const source = current.getCell(join.cellId);
+    if (!source || !retainedCell(source) || (resetSource !== undefined && source.locale === resetSource)) return false;
+    const candidate = next.document.getJoin(join.id);
+    return !candidate || candidate.eportCellId !== join.eportCellId || candidate.eportName !== join.eportName ||
+      candidate.eportSubscript !== join.eportSubscript;
+  });
+  const previousPortTypes = store.getPortTypeIndex().ports;
+  const losesPortType = [...previousPortTypes].some(([key, type]) =>
+    type.valid && next.portTypeIndex.ports.get(key)?.valid === false);
+  const previousImportDiagnostics = store.getReport().items;
+  const losesImport = imports.diagnostics.some((entry) => entry.code === W_CODES.UNRESOLVED_REF_FILE &&
+    !previousImportDiagnostics.some((previous) => previous.code === entry.code && previous.message === entry.message));
+  if (losesCell || losesJoin || losesPortType || losesImport) {
+    throw new Error(`参照を解除すると、残る CDL の依存関係を解決できません: ${path}`);
+  }
+
+  store.loadDocument(
+    next.document, store.filePath, [...imports.diagnostics, ...next.diagnostics],
+    next.referencePaths, retained, extra, optionsPath, store.getGeneratedTypeSources(),
+    next.portTypeIndex, true, systemDirs, nextRoots, resetSource,
+  );
+  await gateway.saveSession(store.getSessionSnapshot());
 }
 
 /** Open every CDL listed by tecsgen options as editable, with the last file as primary. */

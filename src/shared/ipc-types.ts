@@ -8,7 +8,13 @@ export interface OpenFileEntry {
   readonly content: string;
 }
 
+export interface ReferenceRoots {
+  readonly fixed: readonly string[];
+  readonly direct: readonly string[];
+}
+
 export interface OpenResult {
+  readonly referenceRoots?: ReferenceRoots;
   readonly primarySourceKey?: string | null;
   readonly sourceOrder?: readonly string[];
   readonly sources?: readonly OpenFileEntry[];
@@ -26,6 +32,7 @@ export interface OpenResult {
 }
 
 export interface SessionSnapshot {
+  readonly referenceRoots?: ReferenceRoots;
   readonly editablePath: string | null;
   readonly referencePaths: readonly string[];
   readonly extraImportPaths: readonly string[];

@@ -120,12 +120,13 @@ function resolveSignatureInScope(name: string, scopePath: string, signatures: Re
 function registerMrubyBridgeCelltypes(
   celltypes: Map<string, CelltypeRef>,
   signatures: ReadonlySet<string>,
+  signatureTypes: ReadonlyMap<string, ResolvedSignatureType>,
   declarations: readonly { readonly generate: GenerateDecl; readonly fileName: string }[],
 ): void {
   for (const { generate, fileName } of declarations) {
     if (generate.pluginName !== "MrubyBridgePlugin") continue;
     const signature = resolveGenerateSignature(generate, signatures);
-    if (!signature) continue;
+    if (!signature || !signatureTypes.get(signature)?.functions.length) continue;
     const typeName = `t${signature.replace(/::/g, "_")}`;
     const bridgeName = `nMruby::${typeName}`;
     if (!celltypes.has(bridgeName)) {
@@ -335,7 +336,7 @@ export class CdlDocumentLoader {
       }, source.text);
       sourceRefs.set(source, sourceRef);
       for (const signature of parsed.signatures) {
-        if (signature.hasFunctions) signatures.add(signature.name);
+        signatures.add(signature.name);
         signatureDeclarations.push({ declaration: signature, fileName: source.fileName, sourceRef });
       }
       for (const definition of parsed.typedefs) {
@@ -530,7 +531,7 @@ export class CdlDocumentLoader {
       qualifiedCelltypes.set(isOrdinaryCelltype(ct) ? ct.qualifiedName : ct.name, celltype);
     }
 
-    registerMrubyBridgeCelltypes(celltypes, signatures, generates);
+    registerMrubyBridgeCelltypes(celltypes, signatures, signatureTypes, generates);
     const celltypeLookup = new Map([...celltypes, ...qualifiedCelltypes]);
 
 

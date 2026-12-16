@@ -10,6 +10,36 @@ import { baseName } from "./file-actions";
 import type { AppStore } from "./store";
 import { fileKind } from "../../shared/file-kind";
 
+export function confirmReferenceRemoval(doc: Document, path: string): Promise<"save" | "discard" | "cancel"> {
+  const dialog = doc.createElement("dialog");
+  dialog.dataset["referenceRemoval"] = "";
+  const label = `未保存の変更を保存しますか？ ${path}`;
+  const message = doc.createElement("p");
+  message.textContent = label;
+  dialog.setAttribute("aria-label", label);
+  dialog.appendChild(message);
+  return new Promise((resolve) => {
+    const finish = (choice: "save" | "discard" | "cancel"): void => {
+      resolve(choice);
+      dialog.close();
+      dialog.remove();
+    };
+    for (const [value, text] of [["save", "保存"], ["discard", "破棄"], ["cancel", "キャンセル"]] as const) {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.value = value;
+      button.textContent = text;
+      button.autofocus = value === "cancel";
+      button.addEventListener("click", () => finish(value));
+      dialog.appendChild(button);
+    }
+    dialog.addEventListener("keydown", (event) => event.stopPropagation());
+    dialog.addEventListener("close", () => finish("cancel"), { once: true });
+    doc.body.appendChild(dialog);
+    dialog.showModal();
+  });
+}
+
 export class FileBrowserView {
   private root: string | null = null;
   private selectedDir: string | null = null;
@@ -26,6 +56,7 @@ export class FileBrowserView {
     private readonly onAddReference: (path: string) => void,
     /** 第7C章7.7.4節（#10）: `.tecsgen-opts`ファイルのクリックで一括読み込みする。 */
     private readonly onLoadOptionsFile: (path: string) => void,
+    private readonly onRemoveReference?: (path: string) => void,
   ) {
     this.el.addEventListener("click", this.onClick);
   }
@@ -37,6 +68,11 @@ export class FileBrowserView {
 
   private readonly onClick = (event: Event): void => {
     const target = event.target as HTMLElement | null;
+    const remove = target?.closest<HTMLButtonElement>("button[data-remove-reference]");
+    if (remove) {
+      this.onRemoveReference?.(remove.dataset["removeReference"]!);
+      return;
+    }
     const node = target?.closest<HTMLElement>("[data-path]");
     if (!node) return;
     const path = node.dataset["path"]!;
@@ -108,6 +144,26 @@ export class FileBrowserView {
     selectedPath.className = "file-browser-selected-path";
     selectedPath.textContent = this.selectedDir ?? "(フォルダ未選択)";
     this.el.appendChild(selectedPath);
+    const direct = this.onRemoveReference ? this.store.getReferenceRoots().direct : [];
+    if (direct.length) {
+      const list = document.createElement("ul");
+      list.className = "file-browser-tree";
+      list.setAttribute("aria-label", "参照 CDL 一覧");
+      for (const path of direct) {
+        const row = document.createElement("li");
+        const label = document.createElement("span");
+        label.textContent = baseName(path);
+        label.title = path;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "解除";
+        button.dataset["removeReference"] = path;
+        button.setAttribute("aria-label", `${path} の読み込みを解除`);
+        row.append(label, " ", button);
+        list.append(row);
+      }
+      this.el.appendChild(list);
+    }
     if (!this.root) {
       selectedPath.classList.add("file-browser-empty");
       return;

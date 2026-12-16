@@ -36,6 +36,8 @@ describe("SvgExporter", () => {
     expect(root.querySelector(".export-filename")?.textContent).toBe("a&b.cde");
     expect(root.querySelector("style")?.textContent).toContain(".cell-rect");
     expect(root.querySelector(".cell-rect")).not.toBeNull();
+    expect(root.querySelector("polygon.port-symbol-eport")).not.toBeNull();
+    expect(root.querySelector("style")?.textContent).toContain(".port-symbol-eport { fill: #333333; }");
     expect(root.querySelector("#grid, #selection-overlay, #join-preview")).toBeNull();
   });
 
