@@ -5,8 +5,9 @@
 // （4プロセス構成で起動、preload も ESM でロード成功）。
 // 詳細・残課題は [[work/active/TECSCDE-DT-EL実装]] の Notes を参照。
 
-import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
-import type { IpcMainEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import type { BaseWindow, IpcMainEvent } from "electron";
+import { access } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
@@ -16,6 +17,7 @@ import { TecsgenRunner } from "./tecsgen-runner.js";
 import { ToolSettingsService } from "./tool-settings.js";
 import { LOG_KINDS, LogService, logDirectoryName, pruneOldLogs } from "./log-service.js";
 import { registerIpcHandlers } from "./ipc.js";
+import { buildMenuTemplate, openLogsFolder, runTextEdit } from "./menu.js";
 import { CloseGuard } from "./close-guard.js";
 import { restoreSession } from "./session-restore.js";
 import { createCloseStateQuery } from "./close-state-bridge.js";
@@ -187,15 +189,23 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
+async function openLogs(window: BaseWindow | undefined): Promise<void> {
+  const failure = await openLogsFolder(logsDir, (path) => access(path).then(() => true, () => false), (path) => shell.openPath(path));
+  if (failure === undefined) return;
+  const options = { type: "warning" as const, message: "ログのフォルダを開けません", detail: failure };
+  await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
+}
+
 // Electronの既定メニューはEdit（Cut/Copy/Paste/Undo/Redo）にCtrl/Cmd+X/C/V/Zの
 // アクセラレータを持ち、renderer側のkeydownリスナへ届く前に横取りしてしまう
 // （実機確認で判明: 第4章4.1節のセルCut/Copy/Pasteが常に無反応になっていた）。
 app.whenReady().then(() => {
-  // Windows のメニュー終了も、タイトルバーと同じ CloseGuard を通る。
-  // 編集メニューを作らず、Ctrl+X/C/V/Z は renderer に渡す。
-  Menu.setApplicationMenu(process.platform === "win32" ? Menu.buildFromTemplate([
-    { label: "ファイル", submenu: [{ label: "終了", role: "close" }] },
-  ]) : null);
+  // メニューにはキーを登録せず、Ctrl+X/C/V/Z などは renderer に渡す（第2C章2C.2）。
+  Menu.setApplicationMenu(Menu.buildFromTemplate(buildMenuTemplate(process.platform, app.name, {
+    send: (window, action) => { if (window instanceof BrowserWindow) window.webContents.send("menu:action", action); },
+    openLogs: (window) => void openLogs(window),
+  })));
+  ipcMain.on("menu:editText", (event, command: unknown) => runTextEdit(event.sender, command));
   createWindow();
 
   app.on("activate", () => {

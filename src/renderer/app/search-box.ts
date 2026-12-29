@@ -61,6 +61,11 @@ export class SearchBoxView {
     });
   }
 
+  focus(): void {
+    this.input.focus();
+    this.input.select();
+  }
+
   /** 次ヒットへジャンプ（末尾からは先頭へ巡回）。ヒットが無ければ何もしない。 */
   next(): void {
     if (this.hits.length === 0) return;

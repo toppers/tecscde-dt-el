@@ -22,6 +22,7 @@ import type { FileGateway } from "../gateways/file-gateway";
 import type { ClipboardGateway } from "../gateways/clipboard-gateway";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway";
 import type { WindowGateway } from "../gateways/window-gateway";
+import type { MenuGateway } from "../gateways/menu-gateway";
 import { AppGestureHost } from "./gesture-host";
 import { addAsReference, baseName, getSavePlan, loadOptionsFile, newDocument, openFromPath, removeReference, save, saveAs } from "./file-actions";
 import { confirmReferenceRemoval, FileBrowserView } from "./file-browser-panel";
@@ -47,7 +48,7 @@ import { SearchBoxView } from "./search-box";
 import { searchDocument } from "../view-state/search";
 import { SvgExporter, type SvgExportRange } from "../export/svg-exporter";
 import { PngExporter, PngExportTooLargeError, type PngScale } from "../export/png-exporter";
-import type { ExportFormat, PdfPage } from "../../shared/ipc-types";
+import type { ExportFormat, PdfPage, TextEditCommand } from "../../shared/ipc-types";
 import type { CellId, JoinId } from "../model/ids";
 import { NavigatorView } from "./navigator-panel";
 import { DiagnosticsPanelView } from "./diagnostics-panel";
@@ -68,6 +69,30 @@ import { activeTopFailed, activeTopOverflow } from "../cdl/messages";
 /** 案内・拒否理由をステータスバーに残す時間（ms）。 */
 const STATUS_MESSAGE_MS = 5000;
 const TEXT_INPUT_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+const TEXT_EDITS: ReadonlySet<string> = new Set<TextEditCommand>(["undo", "redo", "cut", "copy", "paste", "selectAll"]);
+
+/** 文字を編集する欄か。チェックボックス・スライダー・選択リストは含めない（第2C章2C.3）。 */
+function isTextField(element: Element | null): boolean {
+  return element?.tagName === "TEXTAREA" ||
+    (element?.tagName === "INPUT" && ["text", "search", "number"].includes((element as HTMLInputElement).type));
+}
+
+/** Ctrl（macOSではCommand）と一緒に押すキーの操作。 */
+function shortcutAction(key: string, shift: boolean): string | undefined {
+  switch (key.toLowerCase()) {
+    case "z": return shift ? "redo" : "undo";
+    case "y": return "redo";
+    case "s": return "save";
+    case "c": return "copy";
+    case "x": return "cut";
+    case "v": return "paste";
+    case "a": return "selectAll";
+    case "=": case "+": return "zoomIn";
+    case "-": case "_": return "zoomOut";
+    case "0": return "zoomReset";
+    default: return undefined;
+  }
+}
 
 export interface AppShellOptions {
   /** 要素の探索起点（Electron では document、テストでは差し込んだ DOM）。 */
@@ -81,6 +106,8 @@ export interface AppShellOptions {
   readonly settings?: SettingsGateway;
   /** 第7章7.9節: 未保存かどうかをmain（CloseGuard）へ知らせる。省略時は通知しない（テスト用）。 */
   readonly windowGateway?: Pick<WindowGateway, "setDirty">;
+  /** 第2C章: メニューバーからの操作。省略時はメニューなし（テスト用）。 */
+  readonly menu?: Pick<MenuGateway, "onAction" | "editText">;
   /** 外部仕様3.8: バージョン情報ダイアログに出す実行環境の版。省略時は「不明」と表示する（テスト用）。 */
   readonly runtimeVersions?: RuntimeVersions;
   /** window 相当（キーボード・スクロールの結線先）。既定は globalThis の window。 */
@@ -100,6 +127,7 @@ export class AppShell {
   private readonly tecsgen: TecsgenGateway;
   private readonly settings?: SettingsGateway;
   private readonly windowGateway: Pick<WindowGateway, "setDirty"> | undefined;
+  private readonly menu: AppShellOptions["menu"];
   private readonly win: Window;
 
   private readonly svg: SVGSVGElement;
@@ -183,6 +211,7 @@ export class AppShell {
         () => this.openDiagnostics(), settings.effectiveCommand, settings.revision),
     }) : undefined;
     this.windowGateway = opts.windowGateway;
+    this.menu = opts.menu;
     this.win = opts.win ?? (globalThis as unknown as { window: Window }).window;
 
     const { root } = opts;
@@ -323,6 +352,7 @@ export class AppShell {
     this.disposers.push(() => this.palette.dispose());
     this.disposers.push(() => this.celltypeDetails.dispose());
     this.bindKeyboard();
+    if (this.menu) this.disposers.push(this.menu.onAction((action) => this.runMenuAction(action)));
     this.bindSpacePan();
     this.bindWheel();
     this.bindScroll();
@@ -450,8 +480,22 @@ export class AppShell {
     this.disposers.push(() => this.toolbar.removeEventListener("click", onClick));
   }
 
-  /** ツールバー／キーボード共通のコマンド入口。 */
-  runAction(action: string): void {
+  /** メニューからの入口。実行してよいかを、第2C章2C.3の順で判断する。 */
+  private runMenuAction(action: string): void {
+    const doc = this.svg.ownerDocument;
+    const name = action.split(":")[0]!;
+    if (TEXT_EDITS.has(name) && isTextField(doc.activeElement)) {
+      this.menu?.editText(name as TextEditCommand);
+      return;
+    }
+    if (!this.exportDialog.hidden || doc.querySelector("dialog:modal")) return;
+    if (this.toolbar.querySelector<HTMLButtonElement>(`[data-action='${name}']`)?.disabled) return;
+    this.runAction(action);
+  }
+
+  /** ツールバー・キーボード・メニュー共通のコマンド入口。`名前:値` の形で値を渡せる。 */
+  runAction(actionWithValue: string): void {
+    const [action, value] = actionWithValue.split(":") as [string, string?];
     if ((this.information?.isOpen && action !== "information") || this.celltypeDetails.isOpen) return;
     switch (action) {
       case "openFileBrowser":
@@ -557,11 +601,41 @@ export class AppShell {
       case "autoPlaceAll":
         autoPlace(this.store, "all");
         break;
+      case "copy":
+        this.store.copySelection(this.clipboard);
+        break;
+      case "cut":
+        this.store.cutSelection(this.clipboard);
+        break;
+      case "paste":
+        void pasteFromClipboard(this.store, this.clipboard);
+        break;
+      case "selectAll": {
+        const doc = this.store.getDocument();
+        if (doc.cellCount > 0) this.store.setSelection(SelectionState.ofCells(doc.cellValues().map((c) => c.id)));
+        break;
+      }
+      case "showSaveTargets":
+        this.saveTargets.open = true;
+        this.saveTargets.querySelector("summary")?.focus();
+        break;
+      case "focusSearch":
+        this.searchBox.focus();
+        break;
       case "undo":
         this.store.undo();
         break;
       case "redo":
         this.store.redo();
+        break;
+      case "zoomIn":
+        this.stepZoom(1);
+        break;
+      case "zoomOut":
+        this.stepZoom(-1);
+        break;
+      case "zoomTo":
+        this.zoomTo(Number(value) / 100);
         break;
       case "zoomReset":
         this.store.setView(this.store.view.resetZoom());
@@ -584,7 +658,13 @@ export class AppShell {
           .catch((err: unknown) => this.reportActionError(action, err));
         break;
       case "copyTecsgenCommand":
-        this.copyTecsgenCommand();
+        this.copyTecsgenCommand(value);
+        break;
+      case "tecsgenSettings":
+        void this.information?.openAt("tecsgen").catch((error) => this.reportActionError(action, error));
+        break;
+      case "cdlFileList":
+        void this.information?.openAt("cdlFiles").catch((error) => this.reportActionError(action, error));
         break;
       case "about":
         // ツールバーの「情報」ボタン（data-action="about"）の入口。設定の入口（settings）があるときは、
@@ -695,9 +775,9 @@ export class AppShell {
   }
 
   /** 外部仕様8.4.2: 実行に加えて、生成コマンドの提示・コピー経路も残す。 */
-  private copyTecsgenCommand(): void {
+  private copyTecsgenCommand(requested?: string): void {
     const generation = ++this.copyCommandGeneration;
-    const selected = this.toolbar.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")?.value;
+    const selected = requested ?? this.toolbar.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")?.value;
     const shell = selected === "powershell5" || selected === "cmd" ? selected : "powershell7";
     const result = this.toolbar.querySelector<HTMLElement>("#tecsgen-copy-result");
     if (result) result.textContent = "";
@@ -949,59 +1029,10 @@ export class AppShell {
       const t = e.target as HTMLElement | null;
       if (t && TEXT_INPUT_TAGS.has(t.tagName)) return;
       if (!(e.ctrlKey || e.metaKey)) return;
-      switch (e.key.toLowerCase()) {
-        case "z":
-          e.preventDefault();
-          if (e.shiftKey) this.store.redo();
-          else this.store.undo();
-          break;
-        case "y":
-          e.preventDefault();
-          this.store.redo();
-          break;
-        case "s":
-          e.preventDefault();
-          // ツールバーの「保存」と同じく、失敗を握りつぶさず診断一覧へ出す（三者相違一覧2-10）。
-          void save(this.store, this.gateway).catch((err: unknown) => this.reportActionError("save", err));
-          break;
-        case "c":
-          e.preventDefault();
-          this.store.copySelection(this.clipboard);
-          break;
-        case "x":
-          e.preventDefault();
-          this.store.cutSelection(this.clipboard);
-          break;
-        case "v":
-          e.preventDefault();
-          void pasteFromClipboard(this.store, this.clipboard);
-          break;
-        case "a":
-          e.preventDefault();
-          {
-            const doc = this.store.getDocument();
-            if (doc.cellCount > 0) {
-              this.store.setSelection(SelectionState.ofCells(doc.cellValues().map((c) => c.id)));
-            }
-          }
-          break;
-        case "=":
-        case "+":
-          e.preventDefault();
-          this.stepZoom(1);
-          break;
-        case "-":
-        case "_":
-          e.preventDefault();
-          this.stepZoom(-1);
-          break;
-        case "0":
-          e.preventDefault();
-          this.store.setView(this.store.view.resetZoom());
-          break;
-        default:
-          break;
-      }
+      const action = shortcutAction(e.key, e.shiftKey);
+      if (!action) return;
+      e.preventDefault();
+      this.runAction(action);
     };
     this.win.addEventListener("keydown", onKey);
     this.disposers.push(() => this.win.removeEventListener("keydown", onKey));

@@ -1,0 +1,168 @@
+/** @vitest-environment happy-dom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { AppShell } from "../../src/renderer/app/shell";
+import { AppStore } from "../../src/renderer/app/store";
+import { SelectionState } from "../../src/renderer/render/view";
+import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
+import { buildMenuTemplate } from "../../src/main/menu";
+import type { MenuItemConstructorOptions } from "electron";
+
+// 外部仕様3.9、内部仕様2C.3: メニューから届いた操作を、実行してよいか画面側で判断する。
+const source = "signature sMain { void f(void); }; celltype tMain { entry sMain e; }; cell tMain A {}; cell tMain B {};";
+const tick = () => new Promise((done) => setTimeout(done, 0));
+const toolSettings = {
+  revision: 1, tecsgenPath: "", tecspath: "", effectiveSource: "settings", effectiveCommand: "tecsgen",
+  executable: "tecsgen", prefixArgs: [], override: false, pluginTypeSource: "external", cdlFilesRoot: "",
+};
+
+let shell: AppShell | undefined;
+let modalOpen = false;
+
+function mount() {
+  const html = readFileSync(resolve(__dirname, "../../src/renderer/index.html"), "utf8");
+  document.body.innerHTML = html.split("<body>")[1]!.split("</body>")[0]!.replace(/<script[\s\S]*?<\/script>/g, "");
+  const store = new AppStore(CdlDocumentLoader.loadSingle(source, "/project/main.cdl").document);
+  const clipboard = { writeText: vi.fn(async () => {}), readText: vi.fn(async () => "") };
+  const tecsgen = { checkPath: vi.fn(), commandLine: vi.fn(async () => "tecsgen main.cdl") };
+  const settings = {
+    getToolSettings: vi.fn(async () => toolSettings), getAppInformation: vi.fn(async () => ({})),
+    updateToolSettings: vi.fn(async () => ({ ok: true, settings: toolSettings })),
+  };
+  const gateway = { onRestoreFileBrowserRoot: vi.fn(), resolveImports: vi.fn(async () => []) };
+  let choose: (action: string) => void = () => { throw new Error("メニューが結線されていない"); };
+  const unsubscribe = vi.fn();
+  const editText = vi.fn();
+  shell = new AppShell({
+    root: document, store, win: window, gateway: gateway as never, clipboard: clipboard as never,
+    tecsgen: tecsgen as never, settings: settings as never,
+    menu: { onAction: (listener) => { choose = listener; return unsubscribe; }, editText },
+  });
+  shell.start();
+  return { shell, store, clipboard, tecsgen, editText, unsubscribe, choose: (action: string) => choose(action) };
+}
+const selectAll = (store: AppStore) =>
+  store.setSelection(SelectionState.ofCells(store.getDocument().cellValues().map((cell) => cell.id)));
+
+beforeEach(() => {
+  modalOpen = false;
+  vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) { this.open = true; });
+  // happy-dom は :modal を判定できないので、この問い合わせだけを差し替える。実際の判定はビルドした版で確かめる。
+  const query = document.querySelector.bind(document);
+  vi.spyOn(document, "querySelector").mockImplementation(((selector: string) =>
+    selector === "dialog:modal" ? (modalOpen ? document.body : null) : query(selector)) as never);
+});
+afterEach(() => { shell?.dispose(); shell = undefined; document.body.replaceChildren(); vi.restoreAllMocks(); });
+
+describe("menu actions", () => {
+  it("runs the same actions as the toolbar and the keys", () => {
+    const { store, clipboard, choose } = mount();
+    choose("selectAll");
+    expect(store.selection.cellIds.size).toBe(2);
+    choose("copy");
+    expect(clipboard.writeText).toHaveBeenCalledOnce();
+    choose("deleteCells");
+    expect(store.getDocument().cellCount).toBe(0);
+    choose("undo");
+    expect(store.getDocument().cellCount).toBe(2);
+    choose("zoomTo:150");
+    expect(store.view.zoom).toBeCloseTo(1.5);
+    choose("zoomReset");
+    expect(store.view.zoom).toBeCloseTo(1);
+  });
+
+  it("edits the text, not the cells, while a text field has the focus", () => {
+    const { store, clipboard, editText, choose } = mount();
+    selectAll(store);
+    choose("focusSearch");
+    expect(document.activeElement?.id).toBe("search-input");
+    for (const action of ["cut", "copy", "paste", "selectAll", "undo", "redo"]) choose(action);
+    expect(editText.mock.calls.flat()).toEqual(["cut", "copy", "paste", "selectAll", "undo", "redo"]);
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(store.getDocument().cellCount).toBe(2);
+  });
+
+  it("copies the cells while a checkbox has the focus", () => {
+    const { store, clipboard, editText, choose } = mount();
+    selectAll(store);
+    document.querySelector<HTMLInputElement>("#filter-emphasize")!.focus();
+    choose("copy");
+    expect(clipboard.writeText).toHaveBeenCalledOnce();
+    expect(editText).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while a modal or the export dialog is open, except editing text", () => {
+    const { store, editText, choose } = mount();
+    selectAll(store);
+    modalOpen = true;
+    choose("deleteCells");
+    document.querySelector<HTMLInputElement>("#search-input")!.focus();
+    choose("paste");
+    expect(editText).toHaveBeenCalledWith("paste");
+    modalOpen = false;
+    choose("exportDiagram");
+    choose("deleteCells");
+    expect(store.getDocument().cellCount).toBe(2);
+  });
+
+  it("ignores an item whose toolbar button is disabled", () => {
+    const { store, choose } = mount();
+    selectAll(store);
+    document.querySelector<HTMLButtonElement>("[data-action='deleteCells']")!.disabled = true;
+    choose("deleteCells");
+    expect(store.getDocument().cellCount).toBe(2);
+  });
+
+  it("copies the command for the chosen shell without changing the toolbar choice", async () => {
+    const { store, tecsgen, choose } = mount();
+    const select = document.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")!;
+    const before = select.value;
+    store.markSaved("/project/main.cdl");
+    choose("copyTecsgenCommand:cmd");
+    await tick();
+    expect(tecsgen.commandLine.mock.calls[0]).toContain("cmd");
+    expect(select.value).toBe(before);
+  });
+
+  it.each([["tecsgenSettings", "information-tecsgen-path"], ["cdlFileList", "cdl-list-root"]])(
+    "opens the information dialog at %s", async (action, field) => {
+      const { choose } = mount();
+      choose(action);
+      await tick(); await tick();
+      expect(document.querySelector<HTMLDialogElement>("#information-dialog")!.open).toBe(true);
+      expect(document.activeElement?.id).toBe(field);
+    });
+
+  it("opens the save targets and stops listening on dispose", () => {
+    const { shell: mounted, unsubscribe, choose } = mount();
+    choose("showSaveTargets");
+    expect(document.querySelector<HTMLDetailsElement>("#save-targets")!.open).toBe(true);
+    mounted.dispose();
+    shell = undefined;
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("runs a key once and never through the menu", () => {
+    const { store, editText } = mount();
+    selectAll(store);
+    const undo = vi.spyOn(store, "undo");
+    const event = new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    expect(undo).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+    expect(editText).not.toHaveBeenCalled();
+  });
+
+  it("handles every action name that the menu can send", () => {
+    const sent: string[] = [];
+    const collect = (items: readonly MenuItemConstructorOptions[]): void => items.forEach((item) => {
+      if (Array.isArray(item.submenu)) collect(item.submenu);
+      else item.click?.({} as never, { close() {} } as never, {} as never);
+    });
+    collect(buildMenuTemplate("win32", "app", { send: (_window, action) => sent.push(action), openLogs() {} }));
+    const code = readFileSync(resolve(__dirname, "../../src/renderer/app/shell.ts"), "utf8");
+    expect(sent.length).toBeGreaterThan(30);
+    expect(sent.filter((action) => !code.includes(`case "${action.split(":")[0]}":`))).toEqual([]);
+  });
+});

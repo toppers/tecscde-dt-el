@@ -250,8 +250,8 @@ async function verify(directory) {
 async function verifyClose(directory, useMenu, nativeTitleBar = false) {
   const options = join(directory, "fixture.tecsgen-opts");
   const requestClose = useMenu ? `
-    const exit = electron.Menu.getApplicationMenu().items.find(item => item.label === "ファイル").submenu.items[0];
-    if (exit.label !== "終了") throw new Error("Missing File → Exit");
+    const exit = electron.Menu.getApplicationMenu().items.find(item => item.label === "ファイル").submenu.items.find(item => item.label === "終了");
+    if (!exit) throw new Error("Missing File → Exit");
     exit.click({}, win, win.webContents);
   ` : "win.close();";
   for (const dirty of [false, true]) {

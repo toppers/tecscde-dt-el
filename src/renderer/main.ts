@@ -14,6 +14,7 @@ import { createLogAppender } from "./app/log-warning";
 import { actionFailureDiagnostic } from "./app/action-failure";
 import { AppStore } from "./app/store";
 import { WindowGateway } from "./gateways/window-gateway";
+import { MenuGateway } from "./gateways/menu-gateway";
 import { SettingsGateway } from "./gateways/settings-gateway";
 import { AppShell } from "./app/shell";
 import { checkTecsgenVersion } from "./app/tecsgen-version";
@@ -70,7 +71,7 @@ function main(): void {
   const gateway = new FileGateway();
   const clipboard = new ClipboardGateway();
   const tecsgen = new TecsgenGateway();
-  const shell = new AppShell({ root: document, store, gateway, clipboard, tecsgen, settings, windowGateway: new WindowGateway(), runtimeVersions: window.tecscde.versions, win: window });
+  const shell = new AppShell({ root: document, store, gateway, clipboard, tecsgen, settings, windowGateway: new WindowGateway(), menu: new MenuGateway(), runtimeVersions: window.tecscde.versions, win: window });
   shell.start();
 
   // 診断パネルに出る内容を、コードに応じて診断ログとエラーログへ残す。

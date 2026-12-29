@@ -298,6 +298,9 @@ export interface LogAppendResult {
 }
 
 /** preload が `window.tecscde` として公開する API 全体の型（第2章2.4節）。 */
+/** 入力欄の文字に働く編集操作（内部仕様2C.3）。 */
+export type TextEditCommand = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
+
 export interface TecscdeApi {
   /** 外部仕様3.8: 実行環境の版（Electron・Chromium・Node・OS）。 */
   readonly versions: RuntimeVersions;
@@ -362,6 +365,11 @@ export interface TecscdeApi {
     onRequestCloseState(listener: (queryId: string) => void): () => void;
     onCancelCloseState(listener: (queryId: string) => void): () => void;
     replyCloseState(response: CloseStateResponse): void;
+  };
+  /** 第2C章: メニューで選ばれた操作の名前を受け取り、入力欄の文字の編集をmainに頼む。 */
+  readonly menu: {
+    onAction(listener: (action: string) => void): () => void;
+    editText(command: TextEditCommand): void;
   };
   /** 第3章3.2節: アプリケーション設定のうち、rendererが読むもの。 */
   readonly settings: {

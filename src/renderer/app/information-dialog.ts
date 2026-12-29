@@ -11,6 +11,9 @@ import { DEFAULT_PLUGIN_REGISTRY } from "../tecsgen/internal/plugin-registry";
 import type { FileGateway } from "../gateways/file-gateway";
 import type { SettingsGateway } from "../gateways/settings-gateway";
 
+/** メニューから直接開ける箇所（外部仕様3.9.1の2）。 */
+export type InformationSection = "tecsgen" | "cdlFiles";
+
 export interface InformationDialogOptions {
   readonly settings: {
     getToolSettings(): Promise<ToolSettings>;
@@ -46,6 +49,7 @@ export class InformationDialog {
   private readonly copyResult: HTMLParagraphElement;
   private readonly saveButton: HTMLButtonElement;
   private readonly cdlList: CdlFileListView | undefined;
+  private readonly sections: Partial<Record<InformationSection, { heading: HTMLElement; input: HTMLElement }>>;
 
   // Cプリプロセッサ設定用
   private readonly cppEffective: HTMLParagraphElement;
@@ -243,6 +247,9 @@ export class InformationDialog {
       this.cdlList = new CdlFileListView(this.doc, options.cdlFiles.settings, options.cdlFiles.file);
       body.append(this.cdlList.element);
     }
+    this.sections = { tecsgen: { heading: settingsHeading, input: this.path } };
+    const cdlHeading = this.cdlList?.element.querySelector("h3"), cdlInput = this.cdlList?.element.querySelector("input");
+    if (cdlHeading && cdlInput) this.sections.cdlFiles = { heading: cdlHeading, input: cdlInput };
     this.dialog.append(heading, body, footer);
     this.dialog.addEventListener("close", () => {
       // Chromium queues this event. A subsequent open already has its own
@@ -264,6 +271,15 @@ export class InformationDialog {
     if (this.disposed) return;
     this.toolStatus = this.options.getTecsgenStatus?.();
     this.renderVersion();
+  }
+
+  /** 読み込みで上の内容の高さが変わるので、開き終えてから送る。 */
+  async openAt(section: InformationSection): Promise<void> {
+    await this.open();
+    const target = this.sections[section];
+    if (!this.dialog.open || !target) return;
+    target.heading.scrollIntoView();
+    target.input.focus({ preventScroll: true });
   }
 
   async open(): Promise<void> {

@@ -8,6 +8,7 @@ import { TecsgenGateway } from "../../src/renderer/gateways/tecsgen-gateway.js";
 import { ClipboardGateway } from "../../src/renderer/gateways/clipboard-gateway.js";
 import { LogGateway } from "../../src/renderer/gateways/log-gateway.js";
 import { WindowGateway } from "../../src/renderer/gateways/window-gateway.js";
+import { MenuGateway } from "../../src/renderer/gateways/menu-gateway.js";
 import { SettingsGateway } from "../../src/renderer/gateways/settings-gateway.js";
 import type { TecscdeApi } from "../../src/shared/ipc-types.js";
 
@@ -46,6 +47,7 @@ function stubApi(): TecscdeApi {
       writeText: vi.fn(),
       readText: vi.fn().mockReturnValue(""),
     },
+    menu: { onAction: vi.fn(() => () => {}), editText: vi.fn() },
     settings: {
       chooseCdlFilesRoot: vi.fn(),
       get: vi.fn().mockResolvedValue({ allowEditSystemDefined: false }),
@@ -174,6 +176,17 @@ describe("WindowGateway", () => {
     const api = (globalThis as unknown as { window: { tecscde: TecscdeApi } }).window.tecscde;
     new WindowGateway().setDirty(true);
     expect(api.window.setDirty).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("MenuGateway", () => {
+  it("delegates to window.tecscde.menu", () => {
+    const api = (globalThis as unknown as { window: { tecscde: TecscdeApi } }).window.tecscde;
+    const listener = vi.fn();
+    new MenuGateway().onAction(listener);
+    new MenuGateway().editText("paste");
+    expect(api.menu.onAction).toHaveBeenCalledWith(listener);
+    expect(api.menu.editText).toHaveBeenCalledWith("paste");
   });
 });
 

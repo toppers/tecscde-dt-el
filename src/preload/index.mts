@@ -116,6 +116,14 @@ const api: TecscdeApi = {
     },
     replyCloseState: (response: CloseStateResponse) => ipcRenderer.send("window:closeState", response),
   },
+  menu: {
+    onAction: (listener) => {
+      const handler = (_event: unknown, action: string): void => listener(action);
+      ipcRenderer.on("menu:action", handler);
+      return () => ipcRenderer.removeListener("menu:action", handler);
+    },
+    editText: (command) => ipcRenderer.send("menu:editText", command),
+  },
   log: {
     append: (lines: readonly string[], kind?: LogKind): Promise<LogAppendResult> => ipcRenderer.invoke("log:append", lines, kind),
   },
