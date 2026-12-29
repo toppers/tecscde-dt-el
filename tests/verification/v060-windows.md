@@ -17,3 +17,9 @@ Windows x64 の Electron Forge Squirrel 配布候補を作成しました。`.nu
 - `npm run check` が通過しました。Vitest は 1,391 件成功、5 件スキップで、依存関係違反は 0 件でした。
 - Electron 検証は `node tests/verification/v050-electron.cjs <展開した実行ファイル> --v060` で実行しました。終了確認では実際の確認処理に対してダイアログの応答を自動入力しました。
 - 配布物は `tecscde_dt_el-0.6.0-full.nupkg` と `tecscde-dt-el-0.6.0 Setup.exe` です。インストーラーの実行は検証対象外です。
+
+## 公開インストーラーでの更新確認（2026-12-17）
+
+- 公開アセット `tecscde-dt-el-0.6.0.Setup.exe` の SHA-256 が GitHub の配布情報と一致することを確認してから、`--silent` で実行しました。V0.5.0 から V0.6.0 に更新され、インストーラーの終了コードは `0` でした。
+- インストール先 `%LOCALAPPDATA%\tecscde_dt_el\app-0.6.0\tecscde-dt-el.exe` の製品バージョンと Windows のアンインストール情報はともに `0.6.0` でした。アプリに埋め込まれたビルドは `9441800` でした。
+- インストール先の実行ファイルで `node tests/verification/v050-electron.cjs <実行ファイル> --v060` を実行し、7 件の PASS と終了コード `0` を確認しました。テストは一時プロファイルを使用し、既存の `settings.json` の SHA-256 は更新とテストの前後で一致しました。
