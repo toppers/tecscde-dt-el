@@ -36,7 +36,7 @@ it("reads a diagnostic source as text and rejects relative paths and directories
     const source = join(directory, "source.cdl");
     writeFileSync(source, Buffer.from([0x93, 0xfa, 0x0d, 0x0a]));
     const service = new FileService({} as never);
-    await expect(service.readTextForView(source)).resolves.toEqual({ path: source, content: "日\r\n" });
+    await expect(service.readTextForView(source)).resolves.toEqual({ path: source, content: "日\r\n", legacyEncoding: "Shift_JIS" });
     await expect(service.readTextForView("source.cdl")).rejects.toThrow("絶対パス");
     await expect(service.readTextForView(directory)).rejects.toThrow("通常ファイル");
     await expect(service.readTextForView(join(directory, "missing.cdl"))).rejects.toMatchObject({ code: "ENOENT" });
@@ -185,6 +185,20 @@ describe("FileService", () => {
     const request = { kind: "import" as const, specifier: "types.cdl" };
     const result = await service.resolveImports(join(dir, "sources", "main.cdl"), [request], { importPaths: [includes] });
     expect(result).toEqual([{ request, canonicalPath: target, content: "celltype tExample {};" }]);
+  });
+
+  it("reports the encoding of sources that are not UTF-8 (外部仕様5.4節)", async () => {
+    const file = (name: string, bytes: number[]) => { const path = join(dir, name); writeFileSync(path, Buffer.from(bytes)); return path; };
+    const sjis = file("sjis.cdl", [0x2f, 0x2f, 0x93, 0xfa]), eucjp = file("eucjp.cdl", [0x2f, 0x2f, 0xc6, 0xfc, 0xcb, 0xdc]);
+    const utf8 = file("utf8.cdl", [0x2f, 0x2f, 0xe6, 0x97, 0xa5]);
+    const service = new FileService({} as never);
+    const { sources } = await service.openPaths([sjis, eucjp, utf8]);
+    expect(sources).toEqual([
+      { path: sjis, content: "//日", legacyEncoding: "Shift_JIS" }, { path: eucjp, content: "//日本", legacyEncoding: "EUC-JP" }, { path: utf8, content: "//日" },
+    ]);
+    const request = { specifier: "sjis.cdl", isSystem: false, kind: "import" } as const;
+    const [found] = await service.resolveImports(utf8, [request], { importPaths: [dir] });
+    expect(found).toEqual({ request, canonicalPath: sjis, content: "//日", legacyEncoding: "Shift_JIS" });
   });
 
   it("saveAsDialog returns null when the user cancels, without writing anything", async () => {

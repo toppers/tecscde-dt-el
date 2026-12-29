@@ -229,7 +229,8 @@ async function resolveImportClosure(
         const result = await ingestImportC(tecsgenGateway, canonicalPath, content, optionsCpp ?? inherited.cpp, includeDirsFor(sourcePath, optionsFor(sourcePath)), diagnostics);
         cdeclResults.set(canonicalPath, result);
       } else {
-        references.push({ path: canonicalPath, content });
+        const legacyEncoding = existing ? existing.legacyEncoding : r.legacyEncoding;
+        references.push({ path: canonicalPath, content, ...(legacyEncoding ? { legacyEncoding } : {}) });
       }
       if (r.request.kind === "import" || r.request.kind === "manual") {
         nextFrontier.push(...extractImportRequests(content).map((request) => ({ request, sourcePath: canonicalPath })));

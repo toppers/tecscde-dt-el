@@ -29,14 +29,15 @@ import { splitCommand } from "./tecsgen-path-resolver.js";
 const isBrowsable = (name: string): boolean => fileKind(name) !== undefined;
 
 /** UTF-8を第一候補とし、レガシーCDL用にShift_JIS/EUC-JPへのフォールバックを試行する。 */
-function decodeBuffer(buf: Buffer): string {
+function decodeBuffer(buf: Buffer): Pick<OpenFileEntry, "content" | "legacyEncoding"> {
+  const decode = (encoding: string): string => new TextDecoder(encoding, { fatal: true }).decode(buf);
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    return { content: decode("utf-8") };
   } catch {
     try {
-      return new TextDecoder("shift_jis", { fatal: true }).decode(buf);
+      return { content: decode("shift_jis"), legacyEncoding: "Shift_JIS" };
     } catch {
-      return new TextDecoder("euc-jp", { fatal: true }).decode(buf);
+      return { content: decode("euc-jp"), legacyEncoding: "EUC-JP" };
     }
   }
 }
@@ -84,7 +85,7 @@ export class FileService {
     const absolute = resolve(path);
     await fileWrites.waitForPath(absolute);
     if (!(await fs.stat(absolute)).isFile()) throw new Error("通常ファイルを指定してください。");
-    return { path: absolute, content: decodeBuffer(await fs.readFile(absolute)) };
+    return { path: absolute, ...decodeBuffer(await fs.readFile(absolute)) };
   }
 
   /** 07I: primary role is independent of the actual source parsing order. */
@@ -104,7 +105,7 @@ export class FileService {
     }
     const sources = await Promise.all(order.map(async (path) => {
       await fileWrites.waitForPath(path);
-      return { path, content: decodeBuffer(await fs.readFile(path)) };
+      return { path, ...decodeBuffer(await fs.readFile(path)) };
     }));
     const byKey = new Map(sources.map((source) => [destinationKey(source.path), source]));
     const primaryEntry = primary === null ? undefined : byKey.get(destinationKey(primary))!;
@@ -332,8 +333,7 @@ export class FileService {
       }
       try {
         // UTF-8を優先し、Shift_JIS / EUC-JP等のレガシーCDLにもフォールバックしてデコードする。
-        const content = decodeBuffer(buf);
-        return { request, canonicalPath: resolve(candidate), content };
+        return { request, canonicalPath: resolve(candidate), ...decodeBuffer(buf) };
       } catch {
         return { request, error: "not-utf8" };
       }
@@ -353,7 +353,7 @@ export class FileService {
     const buf = await fs.readFile(path);
     let text: string;
     try {
-      text = decodeBuffer(buf);
+      text = decodeBuffer(buf).content;
     } catch {
       text = buf.toString("utf-8");
     }

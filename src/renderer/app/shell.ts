@@ -1097,10 +1097,18 @@ export class AppShell {
   }
 
   private refreshSaveTargets(): void {
-    if (!this.saveTargets.open) return;
-    const { references, primaryPath, choosePrimaryPath, readOnlyPrimary } = getSavePlan(this.store);
+    const encodings = this.store.getLegacyEncodings();
+    // 閉じていても、UTF-8に変わるファイルがあるときだけ見出しで知らせる（外部仕様5.4節）。
+    const plan = this.saveTargets.open || encodings.size > 0 ? getSavePlan(this.store) : undefined;
+    const converted = [...(plan?.references ?? []), plan?.primaryPath ?? ""].filter((path) => encodings.has(path));
+    this.saveTargets.querySelector("summary")!.textContent = converted.length > 0 ? "保存先を確認（UTF-8 に変換あり）" : "保存先を確認";
+    if (!plan || !this.saveTargets.open) return;
+    const { references, primaryPath, choosePrimaryPath, readOnlyPrimary } = plan;
     const lines = references.map((path) => `参照 CDL → ${path}`);
     if (primaryPath !== null) lines.push(`主ファイル → ${primaryPath}`);
+    if (converted.length > 0) {
+      lines.push(`UTF-8 に変換して保存 → ${converted.map((path) => `${baseName(path)}（${encodings.get(path)}）`).join("、")}`);
+    }
     if (choosePrimaryPath) lines.push("主ファイルの保存先を指定してください");
     if (readOnlyPrimary) lines.push("主ファイルは閲覧専用です");
     this.saveTargetList.textContent = lines.join("\n") || "変更のあるファイルはありません";

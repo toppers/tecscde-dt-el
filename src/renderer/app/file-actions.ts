@@ -216,6 +216,7 @@ export async function applyOpenResult(
   const referenceFilePaths = order.filter((path) => path !== primary);
   const referenceSources = new Map(references.map((r) => [r.path, r.content]));
   if (!await store.canApplyLoad(guard) || !store.isLoadCurrent(guard)) return false;
+  store.noteEncodings(byPath.values());
   store.loadDocument(
     document,
     primary,
@@ -403,6 +404,7 @@ export async function addAsReference(
       store, mergedSources, editableText, new Map([...addedCdeclResults, ...cdeclResults]),
     );
     if (!await store.canApplyLoad(guard) || !store.isLoadCurrent(guard)) return;
+    store.noteEncodings(discovered);
     store.loadDocument(
       document,
       editablePath,

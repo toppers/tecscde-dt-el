@@ -36,7 +36,7 @@ import type { CellStateInputs } from "../render/cell-state-display";
 import { SelectionState } from "../render/view";
 import { ViewState } from "../view-state/view-state";
 import type { ClipboardGateway } from "../gateways/clipboard-gateway";
-import type { GeneratedCdlFile, SessionSnapshot } from "../../shared/ipc-types.js";
+import type { GeneratedCdlFile, LegacyEncoding, OpenFileEntry, SessionSnapshot } from "../../shared/ipc-types.js";
 
 export type InputMode = "select" | "newCell";
 
@@ -114,6 +114,8 @@ export class AppStore {
    * 既存参照をディスクから再取得せずに済ませるためのキャッシュ。
    */
   private referenceSources: ReadonlyMap<string, string> = new Map();
+  /** ディスク上の内容がUTF-8でないソース。保存でUTF-8になったら外す（外部仕様5.4節）。 */
+  private readonly legacyEncodings = new Map<string, LegacyEncoding>();
   /** 第9章9.4節: 直近のtecsgen実行結果から変換した診断。次のGenerateまで保持する。 */
   private tecsgenDiagnostics: readonly Diagnostic[] = [];
   private tecsgenDiagnosticsRevision: number | undefined;
@@ -378,7 +380,18 @@ export class AppStore {
       ticket.expectedPath === (primary ? this.path : ticket.key);
   }
 
+  /** 読み込んだソースの文字コードを記録する。 */
+  noteEncodings(entries: Iterable<OpenFileEntry>): void {
+    for (const { path, legacyEncoding } of entries) {
+      if (legacyEncoding) this.legacyEncodings.set(path, legacyEncoding);
+      else this.legacyEncodings.delete(path);
+    }
+  }
+
+  getLegacyEncodings(): ReadonlyMap<string, LegacyEncoding> { return this.legacyEncodings; }
+
   recordSaved(ticket: SaveTicket, destination: string, saveAs = false, writeSequence?: number): boolean {
+    this.legacyEncodings.delete(destination); // 書き込みは済んでいる（書き出しは常にUTF-8）
     if (!this.canSaveTicket(ticket) ||
         (writeSequence === undefined && ticket.id <= (this.savedSequences.get(ticket.key) ?? 0))) return false;
     const primary = ticket.key === (this.getDocument().editingFileName ?? null);

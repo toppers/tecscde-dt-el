@@ -2,10 +2,14 @@
 // import してよい ——依存関係のルール（第10章10.1節、`renderer/`から`electron`への
 // importを禁止）は、この型だけのファイルには適用されない。実体を持つコードは置かない。
 
+export type LegacyEncoding = "Shift_JIS" | "EUC-JP";
+
 /** [[TECSCDE-DT-EL内部仕様]] 第7章7.1節: FileService.openPath()/openPaths() の戻り値。 */
 export interface OpenFileEntry {
   readonly path: string;
   readonly content: string;
+  /** UTF-8以外で復号したときの文字コード。保存するとUTF-8に変わる（外部仕様5.4節）。 */
+  readonly legacyEncoding?: LegacyEncoding;
 }
 
 export interface ReferenceRoots {
@@ -190,6 +194,7 @@ export interface ResolvedImport {
   readonly request: ImportRequest;
   readonly canonicalPath?: string;
   readonly content?: string;
+  readonly legacyEncoding?: LegacyEncoding;
   readonly error?: "not-found" | "not-utf8" | "read-failed";
 }
 

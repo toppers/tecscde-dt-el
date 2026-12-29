@@ -250,3 +250,25 @@ describe("menu actions", () => {
       .filter((name) => !(name in MENU_CHECKBOXES) && !(name in MENU_SELECTS) && !code.includes(`case "${name}":`))).toEqual([]);
   });
 });
+
+// 外部仕様5.4節
+describe("save targets", () => {
+  it("names the files that a save converts to UTF-8, and only those", () => {
+    const { store, choose } = mount();
+    store.markSaved("/project/main.cdl");
+    store.noteEncodings([{ path: "/project/main.cdl", content: "", legacyEncoding: "Shift_JIS" }, { path: "/project/other.cdl", content: "", legacyEncoding: "EUC-JP" }]);
+    const heading = () => document.querySelector("#save-targets summary")!.textContent;
+    const list = () => document.querySelector("#save-target-list")!.textContent!;
+    choose("showSaveTargets");
+    expect(heading()).toBe("保存先を確認");
+    expect(list()).not.toContain("UTF-8");
+    selectAll(store); choose("deleteCells");
+    expect(heading()).toBe("保存先を確認（UTF-8 に変換あり）");
+    expect(list().split("\n")).toContain("UTF-8 に変換して保存 → main.cdl（Shift_JIS）");
+    store.noteEncodings([{ path: "/project/main.cdl", content: "" }]);
+    choose("undo"); choose("redo");
+    expect(heading()).toBe("保存先を確認");
+    expect(list()).not.toContain("UTF-8");
+  });
+});
+

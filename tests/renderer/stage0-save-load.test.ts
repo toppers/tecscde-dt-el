@@ -240,3 +240,33 @@ describe("files handed over by the launcher", () => {
     expect(store.filePath).toBe("/listed.cdl");
   });
 });
+
+// 外部仕様5.4節: 保存でUTF-8に変わるソース。
+describe("legacy encodings", () => {
+  it("remembers the encoding of opened and imported sources until each is saved", async () => {
+    const { store, file, gateway } = setup();
+    gateway.resolveImports.mockImplementation((async (_from: string, requests: readonly object[]) => requests.map((request) => (
+      { request, canonicalPath: "/ref.cdl", content: "cell tRef Ref {};", legacyEncoding: "EUC-JP" }))) as never);
+    await applyOpenResult(store, file, tool, {
+      editable: { path: "/main.cdl", content: `import("ref.cdl"); ${text}`, legacyEncoding: "Shift_JIS" }, references: [],
+    });
+    expect([...store.getLegacyEncodings()].sort()).toEqual([["/main.cdl", "Shift_JIS"], ["/ref.cdl", "EUC-JP"]]);
+    edit(store, 5);
+    gateway.save.mockRejectedValueOnce(Error("write failed"));
+    await expect(save(store, file)).rejects.toThrow("write failed");
+    expect(store.getLegacyEncodings().has("/main.cdl")).toBe(true);
+    await save(store, file);
+    expect([...store.getLegacyEncodings().keys()]).toEqual(["/ref.cdl"]);
+    gateway.resolveImports.mockResolvedValue([]);
+    await applyOpenResult(store, file, tool, opened("/ref.cdl"));
+    expect(store.getLegacyEncodings().size).toBe(0);
+  });
+  it("remembers the encoding of a CDL added to the open files", async () => {
+    const { store, file, gateway } = setup();
+    await applyOpenResult(store, file, tool, opened());
+    gateway.resolveImports.mockImplementation((async (_from: string, requests: readonly object[]) => requests.map((request) => (
+      { request, canonicalPath: "/added.cdl", content: "cell tRef Ref {};", legacyEncoding: "Shift_JIS" }))) as never);
+    await addAsReference(store, file, tool, "/added.cdl");
+    expect([...store.getLegacyEncodings()]).toEqual([["/added.cdl", "Shift_JIS"]]);
+  });
+});
