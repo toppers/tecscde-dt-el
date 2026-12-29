@@ -3,6 +3,7 @@ import type { TecscdeDocument } from "../model/document";
 import type { Point } from "../model/geometry";
 import { SelectionState, MM_TO_PX, type CanvasView } from "../render/view";
 import { SvgRenderer } from "../render/svg-renderer";
+import type { CellStateInputs } from "../render/cell-state-display";
 import { joinPolyline, joinStub, stubTick, STUB_TICK_MM } from "../render/svg-path";
 import { SVG_STYLES } from "../render/svg-styles";
 
@@ -52,7 +53,7 @@ function diagramBounds(doc: TecscdeDocument, hidden: ReadonlySet<string>): Bound
 }
 
 export class SvgExporter {
-  static build(doc: TecscdeDocument, currentView: CanvasView, range: SvgExportRange, title: string): ExportedSvg {
+  static build(doc: TecscdeDocument, currentView: CanvasView, range: SvgExportRange, title: string, stateInputs: CellStateInputs = {}): ExportedSvg {
     const view: CanvasView = { ...currentView, zoom: 1, gridVisible: false };
     const bounds = range === "content" ? diagramBounds(doc, view.hiddenRegionIds) : undefined;
     const paper = bounds === undefined;
@@ -65,7 +66,7 @@ export class SvgExporter {
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("xmlns", SVG_NS);
     const renderer = new SvgRenderer(svg);
-    renderer.render(doc, view, SelectionState.empty());
+    renderer.render(doc, view, SelectionState.empty(), stateInputs);
     svg.querySelector("#grid")?.remove();
     svg.querySelector("#selection-overlay")?.remove();
     svg.querySelector("#join-preview")?.remove();

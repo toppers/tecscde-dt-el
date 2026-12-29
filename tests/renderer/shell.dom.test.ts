@@ -1851,7 +1851,7 @@ describe("AppShell — version dialog (3.8)", () => {
     const text = dialog().querySelector(".about-content")!.textContent ?? "";
     expect(text).toContain(APP_VERSION);
     expect(text).toContain(APP_COMMIT);
-    expect(text).toContain("0.1.0.0");
+    expect(text).toContain("0.6.0.0");
     expect(text).toContain("Electron 44.2.0");
   });
 

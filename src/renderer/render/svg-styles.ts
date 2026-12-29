@@ -7,6 +7,7 @@ svg text { font-family: system-ui, "Segoe UI", sans-serif; }
 .cell-rect.active { fill: #cce5ff; }
 .cell-rect.active.readonly { fill: #cce5ff; stroke: #999999; }
 .cell-rect.active.unresolved, .cell-rect.active.readonly.unresolved { fill: #cce5ff; stroke: #d29922; stroke-dasharray: 3 2; }
+.cell-content { text-rendering: geometricPrecision; }
 .cell-label { font-size: 11px; fill: #111111; }
 .cell-label.emphasized { font-size: 14px; font-weight: 600; }
 .celltype-label { font-size: 9px; fill: #595959; }

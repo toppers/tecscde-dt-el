@@ -4,17 +4,17 @@
 // （[[TECSCDE内部仕様]] 6.1節のSVGツリー構造）。
 
 import { ElementRenderer, setAttrs, svgEl } from "./element-renderer";
-import { pxPerMm, type CanvasView } from "./view";
+import { MM_TO_PX, pxPerMm, type CanvasView } from "./view";
 import type { Cell } from "../model/cell";
 import type { EdgeSide, Port } from "../model/port";
 import { portPosition } from "../model/geometry";
 import { styleSearchHighlight } from "./search-highlights";
 import { isActiveCell } from "../model/active-cell";
-import { deriveCellVisualState } from "./cell-visual-state";
+import { cellVisualStateDescription, deriveCellVisualState, type CellStateInputs, type CellVisualState } from "./cell-state-display";
 import { formatCellDisplayLabel, formatCelltypeDisplayLabel } from "./label-format";
 import type { TecscdeDocument } from "../model/document";
 
-export interface CellRenderContext {
+export interface CellRenderContext extends CellStateInputs {
   readonly view: CanvasView;
   readonly searchMatch?: boolean;
   readonly doc?: TecscdeDocument;
@@ -64,7 +64,10 @@ export class CellRenderer extends ElementRenderer<Cell, CellRenderContext> {
     const w = cell.width * k;
     const h = cell.height * k;
 
+    const state = deriveCellVisualState(ctx.doc, cell, ctx);
+
     element.replaceChildren();
+    element.setAttribute("aria-label", cellVisualStateDescription(cell, state));
 
     if (ctx.searchMatch) {
       const highlight = svgEl("rect");
@@ -80,7 +83,7 @@ export class CellRenderer extends ElementRenderer<Cell, CellRenderContext> {
     if (ctx.doc && isActiveCell(ctx.doc, cell)) classes.push("active");
     if (!cell.editable) classes.push("readonly");
     if (cell.systemDefined) classes.push("system-defined");
-    if (cell.celltypeUnresolved) classes.push("unresolved");
+    if (state.incompleteReasons.length > 0) classes.push("unresolved");
     rect.setAttribute("class", classes.join(" "));
     element.appendChild(rect);
 
@@ -104,31 +107,39 @@ export class CellRenderer extends ElementRenderer<Cell, CellRenderContext> {
     const cellLabelText = formatCellDisplayLabel(cell.name, cellNameDisplay, namespaceDisplay);
     const showType = !emphasized && showCelltypeName;
 
+    // 文字と記号は 100% での px で配置し、グループごと倍率に合わせる。
+    const zoom = ctx.view.zoom;
+    const content = svgEl("g");
+    content.setAttribute("class", "cell-content");
+    content.setAttribute("transform", `translate(${x + w / 2}, ${y + h / 2}) scale(${zoom})`);
+    element.appendChild(content);
+    const labels = svgEl("g");
+    content.appendChild(labels);
+
     if (cellLabelText !== null) {
       const nameLabel = svgEl("text");
-      setAttrs(nameLabel, { x: x + w / 2, y: y + h / 2 - 3 });
+      setAttrs(nameLabel, { x: 0, y: emphasized || !showType ? 0 : -3 });
       nameLabel.setAttribute("text-anchor", "middle");
       nameLabel.setAttribute("class", emphasized ? "cell-label emphasized" : "cell-label");
       if (emphasized || !showType) {
         nameLabel.setAttribute("dominant-baseline", "middle");
-        setAttrs(nameLabel, { x: x + w / 2, y: y + h / 2 });
       }
       nameLabel.textContent = cellLabelText;
-      element.appendChild(nameLabel);
+      labels.appendChild(nameLabel);
     }
 
     if (showType) {
       const typeLabel = svgEl("text");
-      setAttrs(typeLabel, { x: x + w / 2, y: cellLabelText === null ? y + h / 2 : y + h / 2 + 9 });
+      setAttrs(typeLabel, { x: 0, y: cellLabelText === null ? 0 : 9 });
       if (cellLabelText === null) typeLabel.setAttribute("dominant-baseline", "middle");
       typeLabel.setAttribute("text-anchor", "middle");
       typeLabel.setAttribute("class", "celltype-label");
       typeLabel.textContent = formatCelltypeDisplayLabel(cell.celltypeName, namespaceDisplay);
-      element.appendChild(typeLabel);
+      labels.appendChild(typeLabel);
     }
 
     if (showStatusSymbols) {
-      this.appendStatusBadges(element, cell, ctx, x, y, w, h);
+      this.appendStatusBadges(content, labels, state, w / zoom, h / zoom);
     }
 
     for (const port of cell.cports) this.appendPortSymbol(element, cell, port, "cport", k);
@@ -136,16 +147,12 @@ export class CellRenderer extends ElementRenderer<Cell, CellRenderContext> {
   }
 
   private appendStatusBadges(
-    parent: SVGGElement,
-    cell: Cell,
-    ctx: CellRenderContext,
-    x: number,
-    y: number,
+    content: SVGGElement,
+    labels: SVGGElement,
+    state: CellVisualState,
     w: number,
     h: number,
   ): void {
-    if (!ctx.doc) return;
-    const state = deriveCellVisualState(ctx.doc, cell);
     const badges: Array<{ kind: "ro" | "incomplete" | "u"; label: string }> = [];
     if (state.readOnly) badges.push({ kind: "ro", label: "RO" });
     if (state.incompleteReasons.length > 0) badges.push({ kind: "incomplete", label: "!" });
@@ -162,8 +169,19 @@ export class CellRenderer extends ElementRenderer<Cell, CellRenderContext> {
     const badgeH = 10;
     const gap = 3;
     const totalW = badges.length * badgeW + (badges.length - 1) * gap;
-    let startX = x + (w - totalW) / 2;
-    const badgeY = y + h - badgeH - 3;
+    let startX = -totalW / 2;
+    const badgeY = -badgeH;
+
+    // 小さいセルでは、記号の行を左右のリージョン帯の幅を除いた内側へ、名前を記号の上へ縮めて収める。
+    const labelHalf = 12;
+    const margin = 3;
+    const fitH = Math.min(1, h / (2 * labelHalf + badgeH + 2 * margin));
+    const inner = w - 2 * Math.min(REGION_TAB_MM * MM_TO_PX, w / 4);
+    const fit = Math.min(fitH, inner / totalW);
+    const bottom = h / 2 - margin * fitH;
+    g.setAttribute("transform", `translate(0, ${bottom}) scale(${fit})`);
+    const shift = Math.min(0, bottom - (badgeH + labelHalf) * fitH);
+    if (shift < 0) labels.setAttribute("transform", `translate(0, ${shift}) scale(${fitH})`);
 
     for (const b of badges) {
       const bg = svgEl("g");
@@ -224,7 +242,7 @@ export class CellRenderer extends ElementRenderer<Cell, CellRenderContext> {
       g.appendChild(bg);
       startX += badgeW + gap;
     }
-    parent.appendChild(g);
+    content.appendChild(g);
   }
 
   private appendPortSymbol(

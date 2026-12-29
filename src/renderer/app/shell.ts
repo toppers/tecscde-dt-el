@@ -389,6 +389,7 @@ export class AppShell {
     this.renderer.render(doc, canvasView, this.store.selection, {
       joinPreview: this.gesture.currentJoinPreview(),
       searchHighlights: { cellIds, joinIds },
+      ...this.store.getCellStateInputs(),
     });
     this.syncScrollFromPan(doc);
     this.refreshToolbarState();
@@ -660,6 +661,7 @@ export class AppShell {
     this.exportConfirm.disabled = true;
     const doc = this.store.getDocument();
     const view = this.store.view.toCanvasView(doc.regions);
+    const stateInputs = this.store.getCellStateInputs();
     const range = this.exportRange.value as SvgExportRange;
     const format = this.exportFormat.value as ExportFormat;
     const scale = Number(this.pngScale.value) as PngScale;
@@ -669,7 +671,7 @@ export class AppShell {
     try {
       const path = await this.gateway.chooseExportPath(format, suggestedName);
       if (!path) return;
-      const result = SvgExporter.build(doc, view, range, title);
+      const result = SvgExporter.build(doc, view, range, title, stateInputs);
       if (format === "pdf") {
         const page: PdfPage = result.range === "paper"
           ? { kind: "paper", size: doc.paper.size, orientation: doc.paper.orientation }

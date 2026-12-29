@@ -18,7 +18,7 @@ import type { Region } from "../model/region";
 import { resolveSelectedPort, type SelectedPort, type SelectionState } from "../render/view";
 import type { AppStore } from "./store";
 import { definitionFooter, definitionLocation, type DefinitionSource } from "./definition-source";
-import { deriveCellVisualState } from "../render/cell-visual-state";
+import { deriveCellVisualState } from "../render/cell-state-display";
 
 function field(labelText: string): { wrapper: HTMLDivElement; input: HTMLInputElement } {
   const wrapper = document.createElement("div");
@@ -180,7 +180,7 @@ export class PropertyPanelView {
       .map(([k, v]) => `${k}=${v}`)
       .join(",");
     const definition = definitionLocation(cell.locale, this.store.getGeneratedTypeSources());
-    const visual = deriveCellVisualState(doc, cell);
+    const visual = deriveCellVisualState(doc, cell, this.store.getCellStateInputs());
     return [
       "cell",
       cell.id,
@@ -249,7 +249,7 @@ export class PropertyPanelView {
   }
 
   private renderCell(doc: TecscdeDocument, cell: Cell): void {
-    const visual = deriveCellVisualState(doc, cell);
+    const visual = deriveCellVisualState(doc, cell, this.store.getCellStateInputs());
     if (!cell.editable) {
       this.root.appendChild(note("このセルは読み込み専用ファイル由来のため編集できません。", "prop-readonly-note"));
     }

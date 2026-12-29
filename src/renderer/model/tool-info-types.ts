@@ -16,7 +16,7 @@ export interface ToolInfoTecsgen {
   readonly unknownFields: Readonly<Record<string, unknown>>;
 }
 
-export const CDE_FORMAT_VERSION = "0.1.0.0";
+export const CDE_FORMAT_VERSION = "0.6.0.0";
 /** 保存する .cde の tecscde_version。アプリケーションの版と同じ（外部仕様2.5.5）。形式の版は別立て。 */
 export const TECSCDE_TS_VERSION = APP_VERSION;
 

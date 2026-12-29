@@ -32,6 +32,7 @@ import type { Cell } from "../model/cell";
 import type { CellId } from "../model/ids";
 import { PaperSpec } from "../model/paper";
 import { TecscdeDocument } from "../model/document";
+import type { CellStateInputs } from "../render/cell-state-display";
 import { SelectionState } from "../render/view";
 import { ViewState } from "../view-state/view-state";
 import type { ClipboardGateway } from "../gateways/clipboard-gateway";
@@ -258,6 +259,11 @@ export class AppStore {
 
   setGeneratedTypeSources(sources: readonly GeneratedCdlFile[]): void {
     this.generatedTypeSources = sources;
+  }
+
+  /** 第5B章5B.1節: セルの状態の判定に使う、読み込み時の解決結果。 */
+  getCellStateInputs(): CellStateInputs {
+    return { structuralIssues: this.loadDiagnostics, portTypes: this.portTypeIndex };
   }
 
   getPortTypeIndex(): PortTypeIndex {

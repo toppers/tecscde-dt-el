@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
-import { deriveCellVisualState } from "../../src/renderer/render/cell-visual-state";
+import { deriveCellVisualState } from "../../src/renderer/render/cell-state-display";
 
 describe("deriveCellVisualState", () => {
   it("derives states for normal complete cell", () => {
@@ -50,7 +50,7 @@ describe("deriveCellVisualState", () => {
     const { document: doc } = CdlDocumentLoader.loadSingle(cdl, "main.cdl");
     const bar = doc.cellValues().find((c) => c.name === "Bar")!;
     const state = deriveCellVisualState(doc, bar);
-    expect(state.incompleteReasons).toContain("セルタイプ未解決");
+    expect(state.incompleteReasons).toContain("セルタイプを解決できません");
     expect(state.unconnectedCallPortIds).toBeNull();
   });
 

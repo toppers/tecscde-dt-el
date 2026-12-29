@@ -154,6 +154,16 @@ function isValidJoinBars(value: unknown): value is readonly BarLayout[] {
   return true;
 }
 
+/** 外部仕様2.5.5: `.` で区切った各部分を数として左から比べる。足りない部分は 0、数字でない部分は差なしとみなす。 */
+function isNewerVersion(version: string, base: string): boolean {
+  const [a, b] = [version, base].map((v) => String(v).split(".").map(Number)) as [number[], number[]];
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const difference = (a[i] ?? 0) - (b[i] ?? 0);
+    if (difference) return difference > 0;
+  }
+  return false;
+}
+
 /** __tool_info__ ブロックの抽出・スキーマ検証を担う。副作用なし・状態を持たない（2.2節）。 */
 export class ToolInfoValidator {
   static extractBlocks(source: string): ExtractResult {
@@ -330,7 +340,7 @@ export class ToolInfoValidator {
   /** 5.1.2: 保存された形式版数が本ツールの対応版数より新しい場合は警告するが読み込みは続行する。 */
   static checkFormatVersion(info: ToolInfoTecsgen): Diagnostic | undefined {
     if (!info.cdeFormatVersion) return undefined;
-    if (info.cdeFormatVersion > CDE_FORMAT_VERSION) {
+    if (isNewerVersion(info.cdeFormatVersion, CDE_FORMAT_VERSION)) {
       return {
         severity: "warning",
         code: W_CODES.NEWER_FORMAT,

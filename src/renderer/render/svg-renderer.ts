@@ -19,6 +19,7 @@ import type { CellId, JoinId, RegionId } from "../model/ids";
 import { portPosition, type Point } from "../model/geometry";
 import type { TecscdeDocument } from "../model/document";
 import type { SearchHighlights } from "./search-highlights";
+import type { CellStateInputs } from "./cell-state-display";
 import { isActiveCell } from "../model/active-cell";
 import { computeRegionOutlines } from "./region-outlines";
 
@@ -27,7 +28,7 @@ export interface JoinPreviewLine {
   readonly to: Point;
 }
 
-export interface RenderOptions {
+export interface RenderOptions extends CellStateInputs {
   readonly searchHighlights?: SearchHighlights;
   /** 結合作成ドラッグ中の仮結線（5.5節・[[TECSCDE内部仕様]] 6.6節）。 */
   readonly joinPreview?: JoinPreviewLine;
@@ -52,6 +53,7 @@ export class SvgRenderer {
   private lastDoc: TecscdeDocument | undefined;
   private lastView: CanvasView | undefined;
   private lastHighlights: SearchHighlights | undefined;
+  private lastStateInputs: CellStateInputs = {};
   private readonly joinBarPreviews = new Map<JoinId, readonly Bar[]>();
 
   constructor(private readonly svg: SVGSVGElement) {
@@ -85,7 +87,7 @@ export class SvgRenderer {
   ): void {
     const viewChanged = !viewEquals(this.lastView, view);
     this.updateCanvasSize(doc, view);
-    this.reconcileCells(doc, view, viewChanged, opts.searchHighlights);
+    this.reconcileCells(doc, view, viewChanged, opts);
     this.reconcileJoins(doc, view, viewChanged, opts.searchHighlights);
     this.renderRegionOutlines(doc, view);
     this.renderGrid(doc, view);
@@ -94,6 +96,7 @@ export class SvgRenderer {
     this.lastDoc = doc;
     this.lastView = view;
     this.lastHighlights = opts.searchHighlights;
+    this.lastStateInputs = opts;
   }
 
   /** 5.1節スケッチの名前。`render` の薄い別名（prev は差分計算に用いず内部状態を使う）。 */
@@ -119,7 +122,10 @@ export class SvgRenderer {
     return false;
   }
 
-  private reconcileCells(doc: TecscdeDocument, view: CanvasView, viewChanged: boolean, highlights?: SearchHighlights): void {
+  private reconcileCells(doc: TecscdeDocument, view: CanvasView, viewChanged: boolean, opts: RenderOptions): void {
+    const { searchHighlights: highlights, structuralIssues, portTypes } = opts;
+    // 解決結果は読み込みのたびに新しい参照になる。doc が同じでも状態が変わりうるので描き直す。
+    const stateChanged = structuralIssues !== this.lastStateInputs.structuralIssues || portTypes !== this.lastStateInputs.portTypes;
     for (const [id, group] of this.cellElements) {
       if (!doc.getCell(id)) {
         group.remove();
@@ -131,13 +137,13 @@ export class SvgRenderer {
       const searchMatch = !hidden && highlights?.cellIds.has(cell.id) === true;
       const matchChanged = (highlights?.cellIds.has(cell.id) === true) !==
         (this.lastHighlights?.cellIds.has(cell.id) === true);
-      const ctx = { view, searchMatch, doc };
+      const ctx = { view, searchMatch, doc, structuralIssues, portTypes };
       let group = this.cellElements.get(cell.id);
       if (!group) {
         group = this.cellRenderer.createElement(cell, ctx);
         this.cellLayer.appendChild(group);
         this.cellElements.set(cell.id, group);
-      } else if (viewChanged || matchChanged || this.lastDoc?.getCell(cell.id) !== cell) {
+      } else if (viewChanged || matchChanged || stateChanged || this.lastDoc?.getCell(cell.id) !== cell) {
         this.cellRenderer.updateElement(cell, group, ctx);
       }
       group.style.display = hidden ? "none" : "";
