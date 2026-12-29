@@ -18,7 +18,7 @@ import { MenuGateway } from "./gateways/menu-gateway";
 import { SettingsGateway } from "./gateways/settings-gateway";
 import { AppShell } from "./app/shell";
 import { checkTecsgenVersion } from "./app/tecsgen-version";
-import { applyOpenResult } from "./app/file-actions";
+import { applyOpenResult, openLaunchRequest } from "./app/file-actions";
 import { CdlGrammar } from "./cdl/grammar";
 import { CdeclGrammar } from "./cdecl/grammar";
 import { SVG_STYLES } from "./render/svg-styles";
@@ -85,6 +85,17 @@ function main(): void {
     .catch((error: unknown) => console.error("tecsgen設定の読み込みに失敗しました:", error));
 
   // main からの起動ドキュメント（pendingOpenPath 経路 or samples）。
+  let bootstrapped!: () => void;
+  // 渡されたファイルは、起動ドキュメントのあとに、受け取った順で1件ずつ開く（第7K章）。
+  let openRequests = new Promise<void>((resolve) => { bootstrapped = resolve; });
+  window.tecscde.onOpenRequest((paths) => {
+    openRequests = openRequests
+      .then(() => openLaunchRequest(store, gateway, tecsgen, paths, { settingsGateway: settings }))
+      .catch((error: unknown) => {
+        store.setTransientActionDiagnostics([actionFailureDiagnostic("openRequest", error)]);
+        shell.openDiagnostics();
+      });
+  });
   window.tecscde.onBootstrap((data) => {
     void Promise.all([grammarReady, settingsReady])
       .then(() => {
@@ -94,7 +105,8 @@ function main(): void {
         // 初期化の失敗と読み込みの失敗を区別して、診断一覧へも出す（三者相違一覧5-21）。
         console.error("起動時のドキュメントの読み込みに失敗しました:", error);
         store.setTransientActionDiagnostics([actionFailureDiagnostic("bootstrap", error)]);
-      });
+      })
+      .finally(bootstrapped);
   });
 }
 

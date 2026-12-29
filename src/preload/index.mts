@@ -132,6 +132,10 @@ const api: TecscdeApi = {
   onBootstrap: (listener: (data: OpenResult | null) => void): void => {
     ipcRenderer.once("app:bootstrap", (_event, data: OpenResult | null) => listener(data));
   },
+  // 第7K章: 起動時と起動中に渡されたファイル。1つの要求につき1回届く。
+  onOpenRequest: (listener: (paths: readonly string[]) => void): void => {
+    ipcRenderer.on("app:openRequest", (_event, paths: readonly string[]) => listener(paths));
+  },
   // 第7章7.6.6節: 記憶済みのファイルブラウザのルートフォルダ。前回の選択が無ければ送られない。
   onRestoreFileBrowserRoot: (listener: (path: string) => void): void => {
     ipcRenderer.once("app:fileBrowserRoot", (_event, path: string) => listener(path));

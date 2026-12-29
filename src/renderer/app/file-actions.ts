@@ -24,6 +24,7 @@ import { Cell } from "../model/cell";
 import { ViewState } from "../view-state/view-state";
 import { extractToolInfoTecsgen, resolveAddedReference, resolveAllImports, type ImportResolutionResult } from "./import-resolution";
 import type { AppStore, LoadGuard } from "./store";
+import { fileKind } from "../../shared/file-kind";
 import { SaveFailure, describeFailure, optionsNoCdlDiagnostic, saveReadOnlyDiagnostic } from "./action-failure";
 import { logWriteFailedDiagnostic } from "./log-warning";
 
@@ -249,7 +250,7 @@ export async function openFromPath(
   store: AppStore,
   gateway: FileGateway,
   tecsgenGateway: TecsgenGateway,
-  path: string,
+  path: string | readonly string[],
   options: ApplyOpenResultOptions & { optionsFilePath?: string } = {},
 ): Promise<void> {
   const guard = store.beginLoad();
@@ -259,7 +260,7 @@ export async function openFromPath(
       const proceed = await gateway.confirmDiscardChanges();
       if (!proceed || !await store.canApplyLoad(guard)) return;
     }
-    const result = await gateway.openPath(path);
+    const result = typeof path === "string" ? await gateway.openPath(path) : await gateway.openPaths(path);
     if (store.isClosing && !await store.canApplyLoad(guard)) return;
     if (!store.isLoadCurrent(guard)) return;
     await applyOpenResult(
@@ -562,6 +563,19 @@ export async function removeReference(
     next.portTypeIndex, true, systemDirs, nextRoots, resetSource,
   );
   await gateway.saveSession(store.getSessionSnapshot());
+}
+
+/** 第7K章: 起動時・起動中に渡されたファイルを開く。複数のCDLは、最後を主ファイルとして一度に開く。 */
+export async function openLaunchRequest(
+  store: AppStore,
+  gateway: FileGateway,
+  tecsgenGateway: TecsgenGateway,
+  paths: readonly string[],
+  options: ApplyOpenResultOptions = {},
+): Promise<void> {
+  if (!paths.some((path) => fileKind(path) === "options")) return openFromPath(store, gateway, tecsgenGateway, paths, options);
+  if (paths.length > 1) throw new Error("オプションファイルは、ほかのファイルと一緒には開けません。1つだけ渡してください。");
+  return loadOptionsFile(store, gateway, tecsgenGateway, paths[0]!, options);
 }
 
 /** Open every CDL listed by tecsgen options as editable, with the last file as primary. */

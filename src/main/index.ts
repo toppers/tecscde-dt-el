@@ -23,7 +23,7 @@ import { restoreSession } from "./session-restore.js";
 import { createCloseStateQuery } from "./close-state-bridge.js";
 import { loadAppSettings, logsDirectory } from "./app-settings.js";
 import type { MenuState, OpenResult } from "../shared/ipc-types.js";
-import { fileKind } from "../shared/file-kind.js";
+import { LaunchOpenQueue, parseLaunchPaths, readLaunchPaths } from "./launch-open.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -35,6 +35,11 @@ const require = createRequire(import.meta.url);
 if (require("electron-squirrel-startup")) {
   app.quit();
 }
+
+// 二重に起動したら、渡されたファイルを起動済みのアプリへ送って、このプロセスは終わる（第7K章）。
+// 送る値は起動した側で確定する（second-instance の argv は、順序が変わることがある）。
+const launchPaths = parseLaunchPaths(process.argv.slice(app.isPackaged ? 1 : 2), process.cwd());
+if (!app.requestSingleInstanceLock({ paths: launchPaths })) app.exit(0);
 
 // [[work/active/tecs/TECSCDE-DT-EL 配布アーキテクチャ決定]]（2026-09-23）:
 // origin（toppers/tecscde-dt-el、public）のGitHub Releasesを自動更新元とする。
@@ -50,18 +55,26 @@ const logsDir = logsDirectory();
 for (const kind of LOG_KINDS) void pruneOldLogs(join(logsDir, logDirectoryName(kind)), kind);
 const logService = new LogService(logsDir, app.getVersion());
 
-let pendingOpenPath: string | null = null;
+const launchQueue = new LaunchOpenQueue();
+launchQueue.accept(launchPaths);
 
-// Windows/Linux: コマンドライン引数、または .cde/.cdl/.tecsgen-opts ファイルの「アプリで開く」
-const argPath = process.argv.find(
-  (a) => fileKind(a) !== undefined,
-);
-if (argPath) pendingOpenPath = argPath;
+app.on("second-instance", (_event, _argv, _cwd, data) => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  const paths = readLaunchPaths(data);
+  if (paths) launchQueue.accept(paths);
+  else dialog.showErrorBox("ファイルを開けません", "渡されたファイルの情報を読み取れませんでした。");
+});
 
-// macOS: Dockアイコンへのドロップ、Finderでの「このアプリで開く」
+// macOS: Dockアイコンへのドロップ、Finderでの「このアプリで開く」。1件ずつ届き、まとまりの境界は分からない。
 app.on("open-file", (event, path) => {
   event.preventDefault();
-  pendingOpenPath = path;
+  launchQueue.accept([path]);
+  if (app.isReady() && BrowserWindow.getAllWindows().length === 0) createWindow();
 });
 
 /** 起動ドキュメントの最終フォールバック（コマンドライン引数・前回セッションのいずれも無い場合）。 */
@@ -136,31 +149,12 @@ function createWindow(): BrowserWindow {
   });
 
   // 7.4節・第7C章7.7.1節: renderer 初期化完了後、起動ドキュメントを一度だけ送る。
-  // 優先順位: コマンドライン引数／ファイル関連付け(pendingOpenPath) > 前回セッション(lastSession) > samples。
+  // 優先順位: 渡されたファイル(launchQueue) > 前回セッション(lastSession) > samples。
+  // 渡されたファイルは、起動済みのときと同じ経路で画面側が開く。失敗しても、ほかのファイルを代わりに開かない。
   win.webContents.once("did-finish-load", async () => {
     try {
-      let data: OpenResult;
-      if (pendingOpenPath) {
-        if (fileKind(pendingOpenPath) === "options") {
-          const parsed = await fileService.parseTecsgenOptionsFile(pendingOpenPath);
-          const [last, ...rest] = [...parsed.cdlFiles].reverse();
-          if (last) {
-            const opened = await fileService.openPaths([...rest.reverse(), last]);
-            data = {
-              ...opened,
-              extraImportPaths: parsed.importPaths,
-              optionsFilePath: pendingOpenPath,
-              ...(parsed.systemDirs.length > 0 ? { systemDirs: parsed.systemDirs } : {}),
-              ...(parsed.cpp !== undefined ? { cpp: parsed.cpp } : {}),
-            };
-          } else {
-            data = await loadSamples(fileService);
-          }
-        } else {
-          data = await fileService.openPath(pendingOpenPath);
-        }
-        pendingOpenPath = null;
-      } else {
+      let data: OpenResult | null = null;
+      if (launchQueue.isEmpty) {
         const settings = await loadAppSettings();
         data = settings.lastSession
           ? await restoreSession(fileService, settings.lastSession).catch(() => loadSamples(fileService))
@@ -171,7 +165,9 @@ function createWindow(): BrowserWindow {
       console.error("起動ドキュメントの読み込みに失敗しました:", err);
       win.webContents.send("app:bootstrap", null);
     }
+    launchQueue.connect((paths) => win.webContents.send("app:openRequest", paths));
   });
+  win.on("closed", () => launchQueue.disconnect());
 
   // 7.6.6節: 記憶済みのファイルブラウザのルートフォルダがあれば、起動ドキュメントと
   // 同じタイミングで一度だけ送る。前回の選択が無ければ何も送らない。

@@ -67,6 +67,7 @@ function stubApi(): TecscdeApi {
       append: vi.fn().mockResolvedValue(undefined),
     },
     onBootstrap: vi.fn(),
+    onOpenRequest: vi.fn(),
     onRestoreFileBrowserRoot: vi.fn(),
   };
 }

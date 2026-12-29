@@ -22,7 +22,7 @@ export function describeFailure(error: unknown): string {
 }
 
 const SAVE_ACTIONS: ReadonlySet<string> = new Set(["save", "saveAs"]);
-const OPEN_ACTIONS: ReadonlySet<string> = new Set(["openFolder", "addAsReference", "loadOptionsFile", "bootstrap"]);
+const OPEN_ACTIONS: ReadonlySet<string> = new Set(["openFolder", "addAsReference", "loadOptionsFile", "openRequest", "bootstrap"]);
 
 /** `reportActionError`と起動時の読み込み失敗から呼ぶ。操作の種類で診断コードを選ぶ。 */
 export function actionFailureDiagnostic(action: string, error: unknown): Diagnostic {

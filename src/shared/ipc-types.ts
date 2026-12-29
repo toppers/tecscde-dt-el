@@ -403,6 +403,8 @@ export interface TecscdeApi {
    * 失敗時は null。renderer は受け取ったリスナへ一度だけ渡す。
    */
   readonly onBootstrap: (listener: (data: OpenResult | null) => void) => void;
+  /** 第7K章: 起動時と起動中に渡されたファイル。1つの要求が、一度に開くパスの列。 */
+  readonly onOpenRequest: (listener: (paths: readonly string[]) => void) => void;
   /**
    * 第7章7.6.6節: 起動時に main が一度だけ送る、記憶済みのファイルブラウザのルート
    * フォルダ。前回の選択が無ければ送られない（listenerは呼ばれない）。

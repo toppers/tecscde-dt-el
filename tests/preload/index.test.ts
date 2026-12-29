@@ -10,15 +10,16 @@ import type { TecscdeApi } from "../../src/shared/ipc-types.js";
 
 // vi.mock はファイル先頭へホイストされるため、その factory が参照する mock は
 // vi.hoisted で同じくホイストして TDZ を避ける（第11章11.4節#2の残課題対応）。
-const { invoke, once, exposeInMainWorld } = vi.hoisted(() => ({
+const { invoke, on, once, exposeInMainWorld } = vi.hoisted(() => ({
   invoke: vi.fn(),
+  on: vi.fn(),
   once: vi.fn(),
   exposeInMainWorld: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
   contextBridge: { exposeInMainWorld },
-  ipcRenderer: { invoke, once },
+  ipcRenderer: { invoke, on, once },
 }));
 
 await import("../../src/preload/index.mjs");
@@ -178,6 +179,14 @@ describe("preload", () => {
     const received = once.mock.calls.at(-1)![1] as (e: unknown, d: unknown) => void;
     received({}, { editable: { path: "x.cde", content: "" }, references: [] });
     expect(listener).toHaveBeenCalledWith({ editable: { path: "x.cde", content: "" }, references: [] });
+  });
+
+  it("onOpenRequest keeps listening on the app:openRequest channel (第7K章)", () => {
+    const listener = vi.fn();
+    exposedApi().onOpenRequest(listener);
+    const received = on.mock.calls.find(([channel]) => channel === "app:openRequest")![1] as (e: unknown, paths: string[]) => void;
+    received({}, ["/a.cdl"]); received({}, ["/b.cdl"]);
+    expect(listener.mock.calls).toEqual([[["/a.cdl"]], [["/b.cdl"]]]);
   });
 
   it("onRestoreFileBrowserRoot registers a one-shot listener on the app:fileBrowserRoot channel (7.6.6節)", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppStore } from "../../src/renderer/app/store";
-import { applyOpenResult, openFromPath, save, saveAs, addAsReference } from "../../src/renderer/app/file-actions";
+import { applyOpenResult, openFromPath, openLaunchRequest, save, saveAs, addAsReference } from "../../src/renderer/app/file-actions";
 import { MoveCellsCommand } from "../../src/renderer/commands/cell-commands";
 import { asCellId } from "../../src/renderer/model/ids";
 import type { FileGateway } from "../../src/renderer/gateways/file-gateway";
@@ -207,5 +207,36 @@ describe("stage0 save checkpoints and load guards", () => {
     expect(choose).toHaveBeenCalledTimes(1);
     first.resolve("/first.cdl"); await one; await two;
     expect(store.filePath).toBe("/second.cdl"); expect(store.isDirty()).toBe(false);
+  });
+});
+
+// 第7K章: 起動時・起動中に渡されたファイル。
+describe("files handed over by the launcher", () => {
+  const openPaths = (gateway: object) => Object.assign(gateway, {
+    openPaths: vi.fn(async (paths: readonly string[]) => opened(paths.at(-1)!)),
+    parseTecsgenOptionsFile: vi.fn(async () => ({ cdlFiles: ["/listed.cdl"], importPaths: [], systemDirs: [] })),
+  });
+  it("opens the whole batch at once, after one confirmation", async () => {
+    const { store, file, gateway } = setup(); const added = openPaths(gateway);
+    await applyOpenResult(store, file, tool, opened()); edit(store, 5);
+    await openLaunchRequest(store, file, tool, ["/a.cdl", "/b.cdl"]);
+    expect(gateway.confirmDiscardChanges).toHaveBeenCalledOnce();
+    expect(added.openPaths.mock.calls).toEqual([[["/a.cdl", "/b.cdl"]]]);
+    expect(store.filePath).toBe("/b.cdl");
+  });
+  it("keeps the diagram when the confirmation is cancelled", async () => {
+    const { store, file, gateway } = setup(); const added = openPaths(gateway);
+    await applyOpenResult(store, file, tool, opened()); edit(store, 5);
+    gateway.confirmDiscardChanges.mockResolvedValueOnce(false);
+    await openLaunchRequest(store, file, tool, ["/a.cdl"]);
+    expect(added.openPaths).not.toHaveBeenCalled();
+    expect(store.filePath).toBe("/main.cdl"); expect(store.isDirty()).toBe(true);
+  });
+  it("opens a single options file, and refuses to mix it with others", async () => {
+    const { store, file, gateway } = setup(); openPaths(gateway);
+    await openLaunchRequest(store, file, tool, ["/x.tecsgen-opts"]);
+    expect(store.filePath).toBe("/listed.cdl");
+    await expect(openLaunchRequest(store, file, tool, ["/x.tecsgen-opts", "/a.cdl"])).rejects.toThrow("一緒には開けません");
+    expect(store.filePath).toBe("/listed.cdl");
   });
 });
