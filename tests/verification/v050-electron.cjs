@@ -157,7 +157,7 @@ async function verifyDialog(app, click) {
         };
       });
       const version = document.querySelector("#information-version").textContent;
-      if (!version.includes("バージョン: 0.5.0")) return null;
+      if (!version.includes("バージョン: ${require("../../package.json").version}")) return null;
       return { viewport: [innerWidth, innerHeight], samples, version };
     })()`));
     assert.ok(measurements.samples[1].scrollTop > 0);

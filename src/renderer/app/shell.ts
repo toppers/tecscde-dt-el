@@ -23,6 +23,7 @@ import type { ClipboardGateway } from "../gateways/clipboard-gateway";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway";
 import type { WindowGateway } from "../gateways/window-gateway";
 import type { MenuGateway } from "../gateways/menu-gateway";
+import { MENU_CHECKBOXES, MENU_SELECTS, readMenuState } from "./menu-state";
 import { AppGestureHost } from "./gesture-host";
 import { addAsReference, baseName, getSavePlan, loadOptionsFile, newDocument, openFromPath, removeReference, save, saveAs } from "./file-actions";
 import { confirmReferenceRemoval, FileBrowserView } from "./file-browser-panel";
@@ -48,8 +49,10 @@ import { SearchBoxView } from "./search-box";
 import { searchDocument } from "../view-state/search";
 import { SvgExporter, type SvgExportRange } from "../export/svg-exporter";
 import { PngExporter, PngExportTooLargeError, type PngScale } from "../export/png-exporter";
-import type { ExportFormat, PdfPage, TextEditCommand } from "../../shared/ipc-types";
-import type { CellId, JoinId } from "../model/ids";
+import type { ExportFormat, MenuState, PdfPage, TextEditCommand } from "../../shared/ipc-types";
+import type { CellId, JoinId, RegionId } from "../model/ids";
+import type { Cell } from "../model/cell";
+import { definitionLocation, type DefinitionSource } from "./definition-source";
 import { NavigatorView } from "./navigator-panel";
 import { DiagnosticsPanelView } from "./diagnostics-panel";
 import { DiagnosticNavigator } from "./diagnostic-navigator";
@@ -107,7 +110,7 @@ export interface AppShellOptions {
   /** 第7章7.9節: 未保存かどうかをmain（CloseGuard）へ知らせる。省略時は通知しない（テスト用）。 */
   readonly windowGateway?: Pick<WindowGateway, "setDirty">;
   /** 第2C章: メニューバーからの操作。省略時はメニューなし（テスト用）。 */
-  readonly menu?: Pick<MenuGateway, "onAction" | "editText">;
+  readonly menu?: Pick<MenuGateway, "onAction" | "editText" | "setState">;
   /** 外部仕様3.8: バージョン情報ダイアログに出す実行環境の版。省略時は「不明」と表示する（テスト用）。 */
   readonly runtimeVersions?: RuntimeVersions;
   /** window 相当（キーボード・スクロールの結線先）。既定は globalThis の window。 */
@@ -128,6 +131,7 @@ export class AppShell {
   private readonly settings?: SettingsGateway;
   private readonly windowGateway: Pick<WindowGateway, "setDirty"> | undefined;
   private readonly menu: AppShellOptions["menu"];
+  private sentMenuState = "";
   private readonly win: Window;
 
   private readonly svg: SVGSVGElement;
@@ -352,7 +356,7 @@ export class AppShell {
     this.disposers.push(() => this.palette.dispose());
     this.disposers.push(() => this.celltypeDetails.dispose());
     this.bindKeyboard();
-    if (this.menu) this.disposers.push(this.menu.onAction((action) => this.runMenuAction(action)));
+    this.bindMenu();
     this.bindSpacePan();
     this.bindWheel();
     this.bindScroll();
@@ -434,6 +438,7 @@ export class AppShell {
     this.navigator.render();
     this.diagnosticsPanel.render();
     this.fileBrowser.render();
+    this.syncMenu();
   }
 
   private syncScrollFromPan(doc: TecscdeDocument): void {
@@ -480,6 +485,68 @@ export class AppShell {
     this.disposers.push(() => this.toolbar.removeEventListener("click", onClick));
   }
 
+  private bindMenu(): void {
+    if (!this.menu) return;
+    const doc = this.svg.ownerDocument;
+    const sync = (): void => this.syncMenu();
+    const unsubscribe = this.menu.onAction((action) => {
+      this.runMenuAction(action);
+      // 選んだ時点で Electron が ✓ を切り替えるので、断ったときのために必ず送り直す。
+      this.sentMenuState = "";
+      this.syncMenu();
+    });
+    // 次の2つは store の変更通知を伴わずに変わる: 入力欄のフォーカスと、パネルの開閉。
+    doc.addEventListener("focusin", sync);
+    doc.addEventListener("focusout", sync);
+    const observer = new MutationObserver(sync);
+    for (const id of ["navigator", "diagnostics-panel"]) {
+      const panel = doc.getElementById(id);
+      if (panel) observer.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+    }
+    this.disposers.push(unsubscribe, () => observer.disconnect(), () => {
+      doc.removeEventListener("focusin", sync);
+      doc.removeEventListener("focusout", sync);
+    });
+  }
+
+  private menuState(): MenuState {
+    const doc = this.svg.ownerDocument;
+    return readMenuState({
+      toolbar: this.toolbar, store: this.store,
+      navigatorShown: doc.getElementById("navigator")?.hidden === false,
+      diagnosticsShown: doc.getElementById("diagnostics-panel")?.hidden === false,
+      editingText: isTextField(doc.activeElement),
+      hasCelltype: this.menuCelltype() !== undefined,
+      hasDefinition: this.menuDefinition() !== undefined,
+    });
+  }
+
+  private syncMenu(): void {
+    if (!this.menu) return;
+    const state = this.menuState();
+    const serialized = JSON.stringify(state);
+    if (serialized === this.sentMenuState) return;
+    this.sentMenuState = serialized;
+    this.menu.setState(state);
+  }
+
+  private selectedCell(): Cell | undefined {
+    const ids = [...this.store.selection.cellIds];
+    return ids.length === 1 ? this.store.getDocument().getCell(ids[0]!) : undefined;
+  }
+
+  /** 「セルタイプの詳細…」の対象: 1つだけ選んだセルの型。なければ、セルタイプ一覧で選んでいる型。 */
+  private menuCelltype(): string | undefined {
+    const name = this.selectedCell()?.celltypeName ?? this.store.getActiveCelltypeName();
+    return name && this.store.getDocument().getCelltype(name) ? name : undefined;
+  }
+
+  /** 「定義ファイルを表示…」の対象: 1つだけ選んだセルの定義元（プロパティ欄の「参照」と同じ）。 */
+  private menuDefinition(): DefinitionSource | undefined {
+    const cell = this.selectedCell();
+    return cell ? definitionLocation(cell.locale, this.store.getGeneratedTypeSources()).source : undefined;
+  }
+
   /** メニューからの入口。実行してよいかを、第2C章2C.3の順で判断する。 */
   private runMenuAction(action: string): void {
     const doc = this.svg.ownerDocument;
@@ -489,13 +556,16 @@ export class AppShell {
       return;
     }
     if (!this.exportDialog.hidden || doc.querySelector("dialog:modal")) return;
-    if (this.toolbar.querySelector<HTMLButtonElement>(`[data-action='${name}']`)?.disabled) return;
+    const { disabled } = this.menuState();
+    if (disabled.includes(name) || disabled.includes(action)) return;
     this.runAction(action);
   }
 
   /** ツールバー・キーボード・メニュー共通のコマンド入口。`名前:値` の形で値を渡せる。 */
   runAction(actionWithValue: string): void {
-    const [action, value] = actionWithValue.split(":") as [string, string?];
+    const colon = actionWithValue.indexOf(":");
+    const action = colon < 0 ? actionWithValue : actionWithValue.slice(0, colon);
+    const value = colon < 0 ? undefined : actionWithValue.slice(colon + 1);
     if ((this.information?.isOpen && action !== "information") || this.celltypeDetails.isOpen) return;
     switch (action) {
       case "openFileBrowser":
@@ -615,6 +685,33 @@ export class AppShell {
         if (doc.cellCount > 0) this.store.setSelection(SelectionState.ofCells(doc.cellValues().map((c) => c.id)));
         break;
       }
+      case "mode":
+        if (value === "select" || value === "newCell") this.store.setMode(value);
+        break;
+      case "celltypeDetails": {
+        const name = this.menuCelltype();
+        if (name) this.celltypeDetails.open(name);
+        break;
+      }
+      case "showDefinition": {
+        const source = this.menuDefinition();
+        if (source) void this.definitionView.open(source, "セル定義ファイルウィンドウ");
+        break;
+      }
+      case "namespaceDetails":
+        if (value) this.namespaceDetails.open(value);
+        break;
+      case "toggleDiagnostics":
+        this.diagnosticsPanel.toggle();
+        break;
+      case "toggleRegion": {
+        const id = value as RegionId, filters = this.store.view.filters;
+        this.store.setView(this.store.view.withFilters(filters.withRegionHidden(id, !filters.hiddenRegions.has(id))));
+        break;
+      }
+      case "showAllRegions":
+        this.store.setView(this.store.view.withFilters(this.store.view.filters.withAllRegionsShown()));
+        break;
       case "showSaveTargets":
         this.saveTargets.open = true;
         this.saveTargets.querySelector("summary")?.focus();
@@ -676,8 +773,17 @@ export class AppShell {
           this.aboutDialog.open(this.toolbar.querySelector<HTMLElement>("[data-action='about']") ?? this.toolbar);
         }
         break;
-      default:
+      default: {
+        // 表示の切り替えは、ツールバーの部品を操作して、同じ処理（設定の保存を含む）を通す。
+        const box = MENU_CHECKBOXES[action], list = MENU_SELECTS[action];
+        if (box) this.toolbar.querySelector<HTMLInputElement>(box)?.click();
+        const select = list ? this.toolbar.querySelector<HTMLSelectElement>(list) : null;
+        if (select && !select.disabled && value && select.value !== value) {
+          select.value = value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
         break;
+      }
     }
   }
 

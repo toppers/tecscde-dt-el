@@ -123,6 +123,7 @@ const api: TecscdeApi = {
       return () => ipcRenderer.removeListener("menu:action", handler);
     },
     editText: (command) => ipcRenderer.send("menu:editText", command),
+    setState: (state) => ipcRenderer.send("menu:state", state),
   },
   log: {
     append: (lines: readonly string[], kind?: LogKind): Promise<LogAppendResult> => ipcRenderer.invoke("log:append", lines, kind),

@@ -17,12 +17,12 @@ import { TecsgenRunner } from "./tecsgen-runner.js";
 import { ToolSettingsService } from "./tool-settings.js";
 import { LOG_KINDS, LogService, logDirectoryName, pruneOldLogs } from "./log-service.js";
 import { registerIpcHandlers } from "./ipc.js";
-import { buildMenuTemplate, openLogsFolder, runTextEdit } from "./menu.js";
+import { applyMenuState, buildMenuTemplate, openLogsFolder, runTextEdit } from "./menu.js";
 import { CloseGuard } from "./close-guard.js";
 import { restoreSession } from "./session-restore.js";
 import { createCloseStateQuery } from "./close-state-bridge.js";
 import { loadAppSettings, logsDirectory } from "./app-settings.js";
-import type { OpenResult } from "../shared/ipc-types.js";
+import type { MenuState, OpenResult } from "../shared/ipc-types.js";
 import { fileKind } from "../shared/file-kind.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -201,10 +201,22 @@ async function openLogs(window: BaseWindow | undefined): Promise<void> {
 // （実機確認で判明: 第4章4.1節のセルCut/Copy/Pasteが常に無反応になっていた）。
 app.whenReady().then(() => {
   // メニューにはキーを登録せず、Ctrl+X/C/V/Z などは renderer に渡す（第2C章2C.2）。
-  Menu.setApplicationMenu(Menu.buildFromTemplate(buildMenuTemplate(process.platform, app.name, {
+  const buildMenu = (lists?: MenuState): Menu => Menu.buildFromTemplate(buildMenuTemplate(process.platform, app.name, {
     send: (window, action) => { if (window instanceof BrowserWindow) window.webContents.send("menu:action", action); },
     openLogs: (window) => void openLogs(window),
-  })));
+  }, lists));
+  let menu = buildMenu();
+  let menuLists = JSON.stringify([[], []]);
+  Menu.setApplicationMenu(menu);
+  // 一覧の中身が変わったときだけ作り直し、ほかは項目の状態だけを書き換える（第2C章2C.6）。
+  ipcMain.on("menu:state", (_event, state: MenuState) => {
+    const lists = JSON.stringify([state.namespaces, state.regions]);
+    const rebuild = lists !== menuLists;
+    if (rebuild) menu = buildMenu(state);
+    menuLists = lists;
+    applyMenuState(menu, state);
+    if (rebuild) Menu.setApplicationMenu(menu);
+  });
   ipcMain.on("menu:editText", (event, command: unknown) => runTextEdit(event.sender, command));
   createWindow();
 

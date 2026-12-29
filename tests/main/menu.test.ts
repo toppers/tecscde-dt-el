@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MenuItemConstructorOptions } from "electron";
-import { buildMenuTemplate, openLogsFolder, runTextEdit } from "../../src/main/menu.js";
+import { applyMenuState, buildMenuTemplate, openLogsFolder, runTextEdit } from "../../src/main/menu.js";
 
 type Item = MenuItemConstructorOptions;
 const build = (platform: NodeJS.Platform) => {
@@ -48,6 +48,27 @@ describe("application menu", () => {
     expect(send.mock.calls).toEqual([[window, "save"], [window, "zoomTo:150"], [window, "copyTecsgenCommand:cmd"]]);
     click(items("ヘルプ"), "ログのフォルダを開く");
     expect(openLogs).toHaveBeenCalledWith(window);
+  });
+
+  it("lists the namespaces and the regions", () => {
+    const menus = buildMenuTemplate("win32", "app", { send: vi.fn(), openLogs: vi.fn() },
+      { namespaces: ["nA::nB"], regions: [{ id: "rA::rB", label: "　rB（2）" }] });
+    const ids = flat(menus).map((item) => item.id);
+    expect(ids).toContain("namespaceDetails:nA::nB");
+    expect(ids).toContain("toggleRegion:rA::rB");
+    expect(flat(build("win32").menus).find((item) => item.label === "名前空間詳細")!.enabled).toBe(false);
+  });
+
+  it("applies the state, disabling a whole group by its name", () => {
+    const item = (id: string, type = "normal") => ({ id, type, enabled: true, checked: false });
+    const undo = item("undo"), grid = item("toggleGrid", "checkbox"), quit = item("");
+    const small = item("paper:A4:LANDSCAPE", "radio"), large = item("paper:A2:PORTRAIT", "radio");
+    const menu = { items: [undo, grid, quit, { submenu: { items: [small, large] } }] };
+    applyMenuState(menu as never, { disabled: ["undo", "paper"], checked: ["toggleGrid", "paper:A2:PORTRAIT"], namespaces: [], regions: [] });
+    expect([undo, grid, quit, small, large].map((i) => [i.enabled, i.checked])).toEqual(
+      [[false, false], [true, true], [true, false], [false, false], [false, true]]);
+    applyMenuState(menu as never, { disabled: [], checked: [], namespaces: [], regions: [] });
+    expect([undo.enabled, grid.checked, small.enabled]).toEqual([true, false, true]);
   });
 
   it("runs only the known text-edit commands", () => {

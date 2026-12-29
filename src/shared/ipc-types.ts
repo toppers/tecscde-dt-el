@@ -301,6 +301,14 @@ export interface LogAppendResult {
 /** 入力欄の文字に働く編集操作（内部仕様2C.3）。 */
 export type TextEditCommand = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
 
+/** 画面からメニューへ送る状態（内部仕様2C.6）。名前は `名前` か `名前:値` で、メニューの項目の id と同じ。 */
+export interface MenuState {
+  readonly disabled: readonly string[];
+  readonly checked: readonly string[];
+  readonly namespaces: readonly string[];
+  readonly regions: readonly { readonly id: string; readonly label: string }[];
+}
+
 export interface TecscdeApi {
   /** 外部仕様3.8: 実行環境の版（Electron・Chromium・Node・OS）。 */
   readonly versions: RuntimeVersions;
@@ -370,6 +378,7 @@ export interface TecscdeApi {
   readonly menu: {
     onAction(listener: (action: string) => void): () => void;
     editText(command: TextEditCommand): void;
+    setState(state: MenuState): void;
   };
   /** 第3章3.2節: アプリケーション設定のうち、rendererが読むもの。 */
   readonly settings: {

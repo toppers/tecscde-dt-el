@@ -20,7 +20,7 @@ interface Row {
 }
 
 /** 根を除く全リージョンを、木の順（深さ優先）の行にする。 */
-function collectRows(root: Region, hiddenRegions: ReadonlySet<RegionId>): Row[] {
+export function collectRows(root: Region, hiddenRegions: ReadonlySet<RegionId>): Row[] {
   const rows: Row[] = [];
   const visit = (region: Region, depth: number, ancestorHidden: boolean): void => {
     const isRoot = region.id === ROOT_REGION_ID;

@@ -47,7 +47,7 @@ function stubApi(): TecscdeApi {
       writeText: vi.fn(),
       readText: vi.fn().mockReturnValue(""),
     },
-    menu: { onAction: vi.fn(() => () => {}), editText: vi.fn() },
+    menu: { onAction: vi.fn(() => () => {}), editText: vi.fn(), setState: vi.fn() },
     settings: {
       chooseCdlFilesRoot: vi.fn(),
       get: vi.fn().mockResolvedValue({ allowEditSystemDefined: false }),
@@ -187,6 +187,9 @@ describe("MenuGateway", () => {
     new MenuGateway().editText("paste");
     expect(api.menu.onAction).toHaveBeenCalledWith(listener);
     expect(api.menu.editText).toHaveBeenCalledWith("paste");
+    const state = { disabled: ["undo"], checked: [], namespaces: [], regions: [] };
+    new MenuGateway().setState(state);
+    expect(api.menu.setState).toHaveBeenCalledWith(state);
   });
 });
 

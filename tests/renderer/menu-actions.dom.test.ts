@@ -7,9 +7,12 @@ import { AppStore } from "../../src/renderer/app/store";
 import { SelectionState } from "../../src/renderer/render/view";
 import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
 import { buildMenuTemplate } from "../../src/main/menu";
+import { MENU_CHECKBOXES, MENU_SELECTS } from "../../src/renderer/app/menu-state";
+import type { MenuState } from "../../src/shared/ipc-types";
 import type { MenuItemConstructorOptions } from "electron";
 
 // 外部仕様3.9、内部仕様2C.3: メニューから届いた操作を、実行してよいか画面側で判断する。
+const regions = "namespace nX { celltype tX { attr { int v = 1; }; }; }; region rA { region rB { cell tMain C {}; }; };";
 const source = "signature sMain { void f(void); }; celltype tMain { entry sMain e; }; cell tMain A {}; cell tMain B {};";
 const tick = () => new Promise((done) => setTimeout(done, 0));
 const toolSettings = {
@@ -20,10 +23,10 @@ const toolSettings = {
 let shell: AppShell | undefined;
 let modalOpen = false;
 
-function mount() {
+function mount(cdl = source) {
   const html = readFileSync(resolve(__dirname, "../../src/renderer/index.html"), "utf8");
   document.body.innerHTML = html.split("<body>")[1]!.split("</body>")[0]!.replace(/<script[\s\S]*?<\/script>/g, "");
-  const store = new AppStore(CdlDocumentLoader.loadSingle(source, "/project/main.cdl").document);
+  const store = new AppStore(CdlDocumentLoader.loadSingle(cdl, "/project/main.cdl").document);
   const clipboard = { writeText: vi.fn(async () => {}), readText: vi.fn(async () => "") };
   const tecsgen = { checkPath: vi.fn(), commandLine: vi.fn(async () => "tecsgen main.cdl") };
   const settings = {
@@ -34,13 +37,15 @@ function mount() {
   let choose: (action: string) => void = () => { throw new Error("メニューが結線されていない"); };
   const unsubscribe = vi.fn();
   const editText = vi.fn();
+  const setState = vi.fn<(state: MenuState) => void>();
   shell = new AppShell({
     root: document, store, win: window, gateway: gateway as never, clipboard: clipboard as never,
     tecsgen: tecsgen as never, settings: settings as never,
-    menu: { onAction: (listener) => { choose = listener; return unsubscribe; }, editText },
+    menu: { onAction: (listener) => { choose = listener; return unsubscribe; }, editText, setState },
   });
   shell.start();
-  return { shell, store, clipboard, tecsgen, editText, unsubscribe, choose: (action: string) => choose(action) };
+  const state = () => setState.mock.lastCall![0];
+  return { shell, store, clipboard, tecsgen, settings, setState, state, editText, unsubscribe, choose: (action: string) => choose(action) };
 }
 const selectAll = (store: AppStore) =>
   store.setSelection(SelectionState.ofCells(store.getDocument().cellValues().map((cell) => cell.id)));
@@ -154,15 +159,94 @@ describe("menu actions", () => {
     expect(editText).not.toHaveBeenCalled();
   });
 
+  it("reports the toolbar state, whichever entry changed it", async () => {
+    const { store, state, setState, choose } = mount();
+    expect(state().disabled).toEqual(expect.arrayContaining(["undo", "redo", "deleteCells", "alignTop", "showDefinition"]));
+    expect(state().checked).toEqual(expect.arrayContaining(["mode:select", "cellName:show", "namespace:show", "paper:A4:LANDSCAPE", "celltypeName"]));
+    document.querySelector<HTMLInputElement>("#filter-color")!.click();
+    expect(state().checked).toContain("colorByRegion");
+    choose("deleteCells");
+    selectAll(store);
+    expect(state().disabled).not.toContain("deleteCells");
+    choose("deleteCells");
+    expect(state().disabled).not.toContain("undo");
+    const calls = setState.mock.calls.length;
+    store.setView(store.view);
+    expect(setState.mock.calls.length).toBe(calls);
+  });
+
+  it("switches the display, the mode and the paper through the toolbar controls", () => {
+    const { store, settings, state, choose } = mount();
+    choose("cellName:hide");
+    expect(store.view.filters.cellNameDisplay).toBe("hide");
+    expect(settings.updateToolSettings).toHaveBeenCalledWith({ cellNameDisplay: "hide" });
+    expect(state().disabled).toContain("emphasizeCellName");
+    choose("emphasizeCellName");
+    expect(store.view.filters.emphasizeCellName).toBe(false);
+    choose("mode:newCell");
+    expect(state().checked).toContain("mode:newCell");
+    choose("paper:A2:PORTRAIT");
+    expect(store.getDocument().paper).toMatchObject({ size: "A2", orientation: "PORTRAIT" });
+    choose("toggleGrid");
+    expect(state().checked).toContain("toggleGrid");
+  });
+
+  it("sends the state again after a refused choice, because Electron has already flipped the mark", () => {
+    const { setState, choose } = mount();
+    modalOpen = true;
+    const calls = setState.mock.calls.length;
+    choose("toggleGrid");
+    expect(setState.mock.calls.length).toBe(calls + 1);
+    expect(setState.mock.lastCall![0].checked).not.toContain("toggleGrid");
+  });
+
+  it("hides and shows regions, and keeps descendants of a hidden region disabled", () => {
+    const { store, state, choose } = mount(source + regions);
+    const ids = state().regions.map((region) => region.id);
+    const outer = ids.find((id) => id.endsWith("rA"))!, inner = ids.find((id) => id.endsWith("rB"))!;
+    expect(inner).toContain("::");
+    choose(`toggleRegion:${outer}`);
+    expect(store.view.filters.hiddenRegions.has(outer as never)).toBe(true);
+    expect(state().disabled).toContain(`toggleRegion:${inner}`);
+    expect(state().checked).not.toContain(`toggleRegion:${inner}`);
+    choose(`toggleRegion:${inner}`);
+    expect(store.view.filters.hiddenRegions.size).toBe(1);
+    choose("showAllRegions");
+    expect(store.view.filters.hiddenRegions.size).toBe(0);
+    expect(state().disabled).toContain("showAllRegions");
+  });
+
+  it("keeps undo available for the text while a text field has the focus", () => {
+    const { state } = mount();
+    expect(state().disabled).toContain("undo");
+    document.querySelector<HTMLInputElement>("#search-input")!.focus();
+    expect(state().disabled).not.toContain("undo");
+    document.querySelector<HTMLInputElement>("#search-input")!.blur();
+    expect(state().disabled).toContain("undo");
+  });
+
+  it("follows the navigator, and opens the celltype details of the selected cell", async () => {
+    const { store, state, choose } = mount();
+    const shown = state().checked.includes("toggleNavigator");
+    document.querySelector<HTMLButtonElement>("[data-action='toggleNavigator']")!.click();
+    await tick();
+    expect(state().checked.includes("toggleNavigator")).toBe(!shown);
+    store.setSelection(SelectionState.ofCells([store.getDocument().cellValues()[0]!.id]));
+    choose("celltypeDetails");
+    expect(document.querySelector("dialog[open]")!.textContent).toContain("tMain");
+  });
+
   it("handles every action name that the menu can send", () => {
     const sent: string[] = [];
     const collect = (items: readonly MenuItemConstructorOptions[]): void => items.forEach((item) => {
       if (Array.isArray(item.submenu)) collect(item.submenu);
       else item.click?.({} as never, { close() {} } as never, {} as never);
     });
-    collect(buildMenuTemplate("win32", "app", { send: (_window, action) => sent.push(action), openLogs() {} }));
+    collect(buildMenuTemplate("win32", "app", { send: (_window, action) => sent.push(action), openLogs() {} },
+      { namespaces: ["nX"], regions: [{ id: "rA", label: "rA" }] }));
     const code = readFileSync(resolve(__dirname, "../../src/renderer/app/shell.ts"), "utf8");
-    expect(sent.length).toBeGreaterThan(30);
-    expect(sent.filter((action) => !code.includes(`case "${action.split(":")[0]}":`))).toEqual([]);
+    expect(sent.length).toBeGreaterThan(60);
+    expect(sent.map((action) => action.split(":")[0]!)
+      .filter((name) => !(name in MENU_CHECKBOXES) && !(name in MENU_SELECTS) && !code.includes(`case "${name}":`))).toEqual([]);
   });
 });
