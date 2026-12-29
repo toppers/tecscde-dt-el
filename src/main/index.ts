@@ -32,14 +32,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // （electron-squirrel-startup は CJS 製のため preload と同じ createRequire 経由で読む、
 // [[work/active/tecs/TECSCDE-DT-EL preload ESM・sandbox決定]]と同型のパターン）。
 const require = createRequire(import.meta.url);
-if (require("electron-squirrel-startup")) {
-  app.quit();
-}
+const installerEvent: boolean = require("electron-squirrel-startup");
+if (installerEvent) app.quit();
 
 // 二重に起動したら、渡されたファイルを起動済みのアプリへ送って、このプロセスは終わる（第7K章）。
 // 送る値は起動した側で確定する（second-instance の argv は、順序が変わることがある）。
 const launchPaths = parseLaunchPaths(process.argv.slice(app.isPackaged ? 1 : 2), process.cwd());
-if (!app.requestSingleInstanceLock({ paths: launchPaths })) app.exit(0);
+// インストーラーからの起動は、更新中のアプリを前面に出さないよう対象にしない。
+if (!installerEvent && !app.requestSingleInstanceLock({ paths: launchPaths })) app.exit(0);
 
 // [[work/active/tecs/TECSCDE-DT-EL 配布アーキテクチャ決定]]（2026-09-23）:
 // origin（toppers/tecscde-dt-el、public）のGitHub Releasesを自動更新元とする。
