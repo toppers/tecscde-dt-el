@@ -177,10 +177,29 @@ describe("menu actions", () => {
   it("opens the save targets and stops listening on dispose", () => {
     const { shell: mounted, unsubscribe, choose } = mount();
     choose("showSaveTargets");
-    expect(document.querySelector<HTMLDetailsElement>("#save-targets")!.open).toBe(true);
+    expect(document.querySelector("#save-plan-dialog p")!.textContent).toBe("主ファイルの保存先を指定してください");
+    document.querySelector<HTMLButtonElement>("#save-plan-dialog button")!.click();
+    expect(document.querySelector("#save-plan-dialog")).toBeNull();
     mounted.dispose();
     shell = undefined;
     expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the keys away from the diagram while a modal is open, wherever the focus is", () => {
+    const { store } = mount();
+    selectAll(store);
+    const press = (key: string, ctrlKey: boolean) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true }));
+    store.setView(store.view.withSearchQuery("A"));
+    modalOpen = true;
+    press("Delete", false); press("x", true); press("Escape", false);
+    expect(store.getDocument().cellCount).toBe(2);
+    expect(store.view.searchQuery).toBe("A");
+    modalOpen = false;
+    press("Delete", false);
+    expect(store.getDocument().cellCount).toBe(0);
+    modalOpen = true;
+    press("z", true);
+    expect(store.getDocument().cellCount).toBe(0);
   });
 
   it("runs a key once and never through the menu", () => {
@@ -292,17 +311,22 @@ describe("save targets", () => {
     const { store, choose } = mount();
     store.markSaved("/project/main.cdl");
     store.noteEncodings([{ path: "/project/main.cdl", content: "", legacyEncoding: "Shift_JIS" }, { path: "/project/other.cdl", content: "", legacyEncoding: "EUC-JP" }]);
-    const heading = () => document.querySelector("#save-targets summary")!.textContent;
-    const list = () => document.querySelector("#save-target-list")!.textContent!;
-    choose("showSaveTargets");
-    expect(heading()).toBe("保存先を確認");
+    const notice = () => document.querySelector("#status-encoding")!.textContent;
+    const list = () => {
+      choose("showSaveTargets");
+      const dialog = document.querySelector<HTMLDialogElement>("#save-plan-dialog")!;
+      const text = dialog.querySelector("p")!.textContent!;
+      dialog.close();
+      return text;
+    };
+    expect(notice()).toBe("");
     expect(list()).not.toContain("UTF-8");
     selectAll(store); choose("deleteCells");
-    expect(heading()).toBe("保存先を確認（UTF-8 に変換あり）");
+    expect(notice()).toBe("UTF-8 に変換あり");
     expect(list().split("\n")).toContain("UTF-8 に変換して保存 → main.cdl（Shift_JIS）");
     store.noteEncodings([{ path: "/project/main.cdl", content: "" }]);
     choose("undo"); choose("redo");
-    expect(heading()).toBe("保存先を確認");
+    expect(notice()).toBe("");
     expect(list()).not.toContain("UTF-8");
   });
 });

@@ -1,5 +1,6 @@
 // メニューの全項目を1つずつ選び、画面・メニュー・設定の状態を v080-menu-baseline.json と比べる。
-// 基準は V0.7.0 のソースで記録した。ツールバーの部品を減らしても、メニューの結果が変わらないことを確かめる。
+// 基準は V0.7.0 のソースで記録し、仕様で変えた箇所だけを記録し直した（差分は git の履歴で確かめられる）。
+// そのあと、V0.8.0 で足した動作を1つずつ確かめる。ツールバーの部品を減らしても、メニューの結果が変わらないことを確かめる。
 // Build first. node tests/verification/v080-electron.cjs [展開した実行ファイル] [--record]
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
@@ -7,7 +8,7 @@ const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { diagram, start, waitFor } = require("./v050-electron.cjs");
+const { choose, diagram, saveTargets, start, waitFor } = require("./v050-electron.cjs");
 
 const BASELINE = join(__dirname, "v080-menu-baseline.json");
 // 終了は v050-electron.cjs が確かめる。入力欄の文字の編集は、本物のクリップボードを使うので動かさない。
@@ -96,15 +97,13 @@ const RENDERER_STATE = `(() => {
     diagnostics: document.getElementById("diagnostics-panel").hidden ? null : text("diagnostics-panel"),
     legends: [!document.getElementById("status-legend").hidden, ...["namespace-legend", "region-legend"].map((id) => document.getElementById(id).hidden ? "" : document.getElementById(id).innerHTML)],
     regions: text("region-filter-toggle"),
-    saveTargets: document.querySelector("details#save-targets:not([open])") ? "" : text("save-target-list"),
+    saveTargets: document.querySelector("#save-plan-dialog p")?.textContent ?? "",
   };
 })()`;
 
 const CLOSE_DIALOGS = `(() => {
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   if (!document.getElementById("export-dialog").hidden) document.getElementById("export-cancel").click();
-  const targets = document.querySelector("details#save-targets");
-  if (targets) targets.open = false;
   document.getElementById("status-message").textContent = "";
   if (document.activeElement?.id !== "search-input") document.activeElement?.blur();
   return true;
@@ -188,6 +187,67 @@ function differences(before, after, path = "") {
   return [`${path}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`];
 }
 
+/** 2C.9.3: 操作を止めるダイアログの間は、どこにフォーカスがあっても、キーで図が変わらない。 */
+async function verifyModalKeys(directory) {
+  mkdirSync(directory);
+  const options = fixture(directory);
+  const reference = join(directory, "reference.cdl");
+  writeFileSync(reference, "celltype tRef { attr { int v = 1; }; };\ncell tRef refCell {};");
+  // 「蛇」は Shift_JIS で 0x8E 0xD6。保存すると UTF-8 に変わる。
+  const main = join(directory, "main.cdl");
+  writeFileSync(main, Buffer.concat([Buffer.from([0x2f, 0x2f, 0x20, 0x8e, 0xd6, 0x0a]), readFileSync(main)]));
+  const app = await start(directory, options);
+  const key = async (name, code, windowsVirtualKeyCode, modifiers = 0) => {
+    for (const type of ["rawKeyDown", "keyUp"]) await app.send("Input.dispatchKeyEvent", { type, key: name, code, windowsVirtualKeyCode, modifiers });
+  };
+  const blur = () => app.evaluate("document.activeElement.blur(); document.activeElement === document.body");
+  const unchanged = async (phase) => {
+    const before = await diagram(app).cells();
+    for (const focused of [true, false]) {
+      if (!focused) await blur();
+      await key("Delete", "Delete", 46); await key("z", "KeyZ", 90, 2); await key("x", "KeyX", 88, 2);
+      assert.deepEqual(await diagram(app).cells(), before, `${phase}, focus in the dialog: ${focused}`);
+    }
+  };
+  const encoding = () => app.evaluate('document.getElementById("status-encoding").textContent');
+  try {
+    await waitFor("Fixture did not load", async () => (await diagram(app).cells()).includes("locked"));
+    await app.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.main(STUBS);
+    assert.equal(await encoding(), "");
+    await diagram(app).click('[data-cell-id="inA"] .cell-rect');
+    await choose(app, "deleteCells");
+    await waitFor("No conversion notice", async () => await encoding() === "UTF-8 に変換あり");
+    assert.match(await saveTargets(app), /UTF-8 に変換して保存 → main\.cdl（Shift_JIS）/);
+    await diagram(app).click('[data-cell-id="a1"] .cell-rect');
+    await choose(app, "showSaveTargets");
+    await waitFor("Save plan dialog did not open", () => app.evaluate('!!document.querySelector("#save-plan-dialog:modal")'));
+    await unchanged("save plan");
+    await key("Escape", "Escape", 27);
+    await waitFor("Escape did not close the dialog", () => app.evaluate('!document.querySelector("#save-plan-dialog")'));
+
+    await app.main(`electron.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [${JSON.stringify(directory)}] });`);
+    await choose(app, "openFileBrowser");
+    await app.evaluate('document.querySelector("[data-action=chooseFolder]").click(); true');
+    await waitFor("Reference not listed", () => app.evaluate('!!document.querySelector(\'#file-browser [data-path$="reference.cdl"]\')'));
+    await app.evaluate(`document.querySelector('#file-browser [data-path$="reference.cdl"]').dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })); true`);
+    await waitFor("Reference not loaded", async () => (await diagram(app).cells()).includes("refCell"));
+    await app.evaluate('document.querySelector("#file-browser").closest("dialog").close(); true');
+    await diagram(app).click('[data-cell-id="refCell"] .cell-rect');
+    await choose(app, "deleteCells");
+    await diagram(app).click('[data-cell-id="a1"] .cell-rect');
+    await app.evaluate('document.querySelector("[data-remove-reference]").click(); true');
+    await waitFor("No confirmation", () => app.evaluate('!!document.querySelector("dialog[data-reference-removal]:modal")'));
+    await unchanged("reference removal");
+    await app.evaluate('document.querySelector("dialog[data-reference-removal] [value=cancel]").click(); true');
+    await key("z", "KeyZ", 90, 2);
+    await waitFor("Undo does not work after the dialog", async () => (await diagram(app).cells()).includes("refCell"));
+    console.log("PASS: keys do not change the diagram while a modal dialog is open; conversion notice");
+  } finally {
+    await app.stop();
+  }
+}
+
 async function run() {
   // tecsgen は環境によって有無が違うので、見つからない状態にそろえる。
   process.env.PATH = process.platform === "win32" ? join(process.env.SystemRoot, "System32") : "/usr/bin:/bin";
@@ -196,6 +256,7 @@ async function run() {
     const results = await record(directory, fixture(directory));
     // 手順ごとに、直前から変わった値だけを残す（全部を残すと大きく、差分が読めない）。
     const steps = results.map(({ step, state }, index) => ({ step, changes: index === 0 ? state : differences(results[index - 1].state, state) }));
+    if (!process.argv.includes("--record")) await verifyModalKeys(join(directory, "modal-keys"));
     if (process.argv.includes("--record")) {
       writeFileSync(BASELINE, JSON.stringify(steps, null, 1) + "\n");
       console.log(`RECORDED: ${steps.length} steps`);

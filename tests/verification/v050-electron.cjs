@@ -135,6 +135,22 @@ function diagram(app) {
   };
 }
 
+/** メニューの項目を選ぶ（V0.8.0 から、操作の入口はメニュー）。無効の項目は、利用者と同じく選べない。 */
+async function choose(app, id) {
+  const enabled = await app.main(`const item = electron.Menu.getApplicationMenu().getMenuItemById(${JSON.stringify(id)});
+    if (item?.enabled) item.click({}, win, win.webContents); return item?.enabled;`);
+  assert.equal(enabled, true, `メニューの項目を選べない: ${id}`);
+}
+
+/** 保存先の確認のダイアログを開き、内容を読んで閉じる。 */
+async function saveTargets(app) {
+  await choose(app, "showSaveTargets");
+  const text = await waitFor("Save plan dialog did not open", () => app.evaluate('document.querySelector("#save-plan-dialog p")?.textContent'));
+  await app.evaluate('document.querySelector("#save-plan-dialog button").click(); true');
+  await waitFor("Save plan dialog did not close", () => app.evaluate('!document.querySelector("#save-plan-dialog")'));
+  return text;
+}
+
 async function verifyDialog(app, click) {
   const sizes = [];
   await app.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -216,8 +232,7 @@ async function verify(directory) {
     assert.deepEqual(await cells(), ["mainCell", "readOnlyCell", "refCell"]);
     await click("[data-action=redo]");
     assert.deepEqual(await cells(), ["mainCell", "readOnlyCell"]);
-    await click("#save-targets summary");
-    const targets = () => app.evaluate('document.querySelector("#save-target-list").textContent');
+    const targets = () => saveTargets(app);
     await waitFor("Save target not displayed", async () => (await targets()).includes("ref.cdl"));
     assert.doesNotMatch(await targets(), /main\.cdl|readonly\.cdl/);
     await click("[data-action=save]");
@@ -228,10 +243,8 @@ async function verify(directory) {
       });
     await waitFor("Saved reference is still listed", async () => (await targets()).includes("変更のあるファイルはありません"));
     assert.deepEqual([main, readOnly].map((path) => [readFileSync(path, "utf8"), statSync(path).mtimeMs]), unchanged);
-    await click("#save-targets summary");
     await click("[data-action=clear]");
     assert.deepEqual(await cells(), ["readOnlyCell"]);
-    await click("#save-targets summary");
     await waitFor("Unnamed primary has no prompt", async () => (await targets()).includes("保存先を指定"));
     await app.evaluate("setTimeout(() => window.close(), 20); true");
     app.disconnectMain();
@@ -331,16 +344,8 @@ async function verifyV060(directory) {
     (row) => row.dataset.path.endsWith(${JSON.stringify(name)})).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })); true`);
   const closeFileBrowser = () => app.evaluate('document.querySelector("#file-browser").closest("dialog").close(); true');
   const assertClean = async (phase) => {
-    const state = await app.evaluate(`(() => {
-      const details = document.querySelector("#save-targets");
-      details.open = true;
-      details.dispatchEvent(new Event("toggle"));
-      const targets = document.querySelector("#save-target-list").textContent;
-      details.open = false;
-      return { dirty: document.querySelector("#status-file").classList.contains("dirty"),
-        targets };
-    })()`);
-    assert.equal(state.dirty, false, `${phase}: ${state.targets}`);
+    const dirty = await app.evaluate('document.querySelector("#status-file").classList.contains("dirty")');
+    assert.equal(dirty, false, dirty ? `${phase}: ${await saveTargets(app)}` : "");
   };
   try {
     await waitFor("V0.6.0 fixture did not load", async () => (await cells()).includes("mainCell"));
@@ -556,5 +561,5 @@ async function run() {
   }
 }
 
-module.exports = { diagram, start, waitFor };
+module.exports = { choose, diagram, saveTargets, start, waitFor };
 if (require.main === module) run().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -104,7 +104,6 @@ const BODY_HTML = `
     <div id="toolbar">
       <button data-action="openFolder" type="button">フォルダを開く</button>
       <button data-action="save" type="button">保存</button>
-      <details id="save-targets"><summary>保存先を確認</summary><div id="save-target-list"></div></details>
       <button data-action="saveAs" type="button">名前を付けて保存</button>
       <button data-action="exportDiagram" type="button">エクスポート</button>
       <button data-action="clear" type="button">新規作成</button>
@@ -124,7 +123,6 @@ const BODY_HTML = `
         <option value="powershell5">Windows PowerShell 5</option>
         <option value="cmd">コマンドプロンプト</option>
       </select>
-      <span id="tecsgen-copy-result" role="status" aria-live="polite"></span>
       <button data-action="about" type="button">情報</button>
       <div id="search-box">
         <input type="search" id="search-input" />
@@ -184,6 +182,7 @@ const BODY_HTML = `
       <span id="status-message"></span>
       <button id="status-diag" type="button"></button>
       <div id="diagnostics-panel" hidden></div>
+      <span id="status-encoding"></span>
       <span id="status-file"></span>
     </div>
     <div id="export-dialog" role="dialog" aria-modal="true" hidden>
@@ -1488,6 +1487,7 @@ cell tRegular Regular {};
       expect(commandLine.mock.calls[0]![1]).toBe(copyShell);
       expect(commandLine.mock.calls[0]![0]).toContain("C:/proj/main.cde");
       expect(await clipboard.readText()).toBe(`command for ${copyShell}`);
+      expect(document.querySelector("#status-message")!.textContent).toMatch(/^tecsgen コマンドをコピーしました（.+ 用）$/);
       expect(store.getDocument()).toBe(before);
       expect(store.history).toBe(history);
       expect(store.isDirty()).toBe(dirty);
@@ -1516,7 +1516,7 @@ cell tRegular Regular {};
       selector.value = "cmd"; selector.dispatchEvent(new Event("change", { bubbles: true }));
       resolve("obsolete PowerShell format"); await flush();
       expect(await clipboard.readText()).not.toBe("obsolete PowerShell format");
-      expect(document.querySelector("#tecsgen-copy-result")!.textContent).toBe("");
+      expect(document.querySelector("#status-message")!.textContent).toBe("");
     });
   });
 

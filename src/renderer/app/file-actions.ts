@@ -21,7 +21,6 @@ import {
 import { TecscdeDocument } from "../model/document";
 import { cascadeDeleteCell } from "../commands/support";
 import { Cell } from "../model/cell";
-import { ViewState } from "../view-state/view-state";
 import { extractToolInfoTecsgen, resolveAddedReference, resolveAllImports, type ImportResolutionResult } from "./import-resolution";
 import type { AppStore, LoadGuard } from "./store";
 import { fileKind } from "../../shared/file-kind";
@@ -233,7 +232,7 @@ export async function applyOpenResult(
   );
   // 読み込み直後は図の中心を表示中心にしておく（panCenter 初期値 {0,0} だと左上寄り）。
   const { width, height } = document.paper.contentSize();
-  store.setView(ViewState.initial().panTo({ x: width / 2, y: height / 2 }));
+  store.setView(store.view.forLoadedDocument({ x: width / 2, y: height / 2 }));
   const snapshot = store.getSessionSnapshot();
   await gateway.saveSession?.(snapshot);
   return true;
@@ -313,7 +312,7 @@ export async function newDocument(store: AppStore, gateway: FileGateway): Promis
     store.clearPrimaryDocument(document);
     // openFromPath/applyOpenResultと同じく、読み込み直後は表示中心を図の中心に戻す。
     const { width, height } = document.paper.contentSize();
-    store.setView(ViewState.initial().panTo({ x: width / 2, y: height / 2 }));
+    store.setView(store.view.forLoadedDocument({ x: width / 2, y: height / 2 }));
     // 7.7.1節: editablePathは無し（未保存の新規作成はセッション復元の対象外）、
     // references集合は維持されたまま保存する。
     await gateway.saveSession(store.getSessionSnapshot());
@@ -422,7 +421,7 @@ export async function addAsReference(
       { fixed: store.getReferenceRoots().fixed, direct: [...store.getReferenceRoots().direct, discovered[0]!.path] },
     );
     const { width, height } = document.paper.contentSize();
-    store.setView(ViewState.initial().panTo({ x: width / 2, y: height / 2 }));
+    store.setView(store.view.forLoadedDocument({ x: width / 2, y: height / 2 }));
     await gateway.saveSession(store.getSessionSnapshot());
   } catch (error) {
     if (await store.canApplyLoad(guard) && store.isLoadCurrent(guard)) throw error;

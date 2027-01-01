@@ -77,6 +77,14 @@ export class ViewState {
     return new ViewState(1.0, { x: 0, y: 0 }, false, DisplayFilters.allVisible(), null, false);
   }
 
+  /** 図を読み込み直したときの表示。settings.json に残す4つの表示設定（第2C章2C.9.2）だけを引き継ぐ。 */
+  forLoadedDocument(center: Point): ViewState {
+    const { showCelltypeName, cellNameDisplay, showStatusSymbols, namespaceDisplay } = this.filters;
+    return ViewState.initial().panTo(center).withFilters(DisplayFilters.allVisible()
+      .withShowCelltypeName(showCelltypeName).withCellNameDisplay(cellNameDisplay)
+      .withShowStatusSymbols(showStatusSymbols).withNamespaceDisplay(namespaceDisplay));
+  }
+
   /**
    * 倍率を `factor` 倍する。`anchor`（モデル座標）にあった点が変更後も同じ画面位置に
    * 残るよう `panCenter` を再計算する（7.1.2: 現行版の「左上基準でずれる」欠落の解消。

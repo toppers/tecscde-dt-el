@@ -847,13 +847,14 @@
   "step": "showSaveTargets",
   "changes": [
    "status.message: \"新規作成時の既定用紙を A3 横 に設定しました\" → \"\"",
+   "dialogs: [] → [\"保存先の確認\"]",
    "saveTargets: \"\" → \"主ファイル → <dir>\\\\main.cdl\""
   ]
  },
  {
   "step": "openFileBrowser",
   "changes": [
-   "dialogs: [] → [\"ファイル\"]",
+   "dialogs: [\"保存先の確認\"] → [\"ファイル\"]",
    "saveTargets: \"主ファイル → <dir>\\\\main.cdl\" → \"\""
   ]
  },
@@ -883,6 +884,7 @@
  {
   "step": "showSaveTargets",
   "changes": [
+   "dialogs: [] → [\"保存先の確認\"]",
    "saveTargets: \"\" → \"変更のあるファイルはありません\""
   ]
  },
@@ -890,6 +892,7 @@
   "step": "generate",
   "changes": [
    "status.diag: \"⚠ 0 エラー / 1 警告\" → \"⚠ 1 エラー / 1 警告\"",
+   "dialogs: [\"保存先の確認\"] → []",
    "diagnostics: \"種別該当箇所メッセージ操作警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\" → \"種別該当箇所メッセージ操作エラー [E-TECSGEN-NOT-FOUND]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\"",
    "saveTargets: \"変更のあるファイルはありません\" → \"\""
   ]
@@ -993,15 +996,15 @@
  {
   "step": "clear",
   "changes": [
-   "texts: \"locked|in--ce|aC--ed|inA|inner|act|a1\" → \"locked|tLocked|RO\"",
-   "canvas: \"2977c111069b9316\" → \"d07ed1a3c81ed26f\"",
+   "texts: \"locked|in--ce|aC--ed|inA|inner|act|a1\" → \"locked\"",
+   "canvas: \"2977c111069b9316\" → \"f16eb1bf059d95ce\"",
    "status.region: \"リージョン: ルート\" → \"\"",
    "status.selection: \"<dir>\\\\main.cdl（編集可）\" → \"\"",
    "status.diag: \"⚠ 2 エラー / 1 警告\" → \"\"",
    "status.file: \"main.cdl\" → \"(未保存)\"",
    "diagnostics: \"種別該当箇所メッセージ操作エラー [E-TECSGEN-NOT-FOUND]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。エラー [E-ACTION-FAILED]—操作「copyTecsgenCommand」に失敗しました（Error invoking remote method 'tecsgen:commandLine': Error: 有効なtecsgen起動コマンドがありません。）移動先なし図要素とソース位置の情報がありません。警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\" → null",
-   "legends: [false,\"<div class=\\\"namespace-legend-title\\\">名前空間（● 代替中）</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">● nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\",\"<div class=\\\"legend-item\\\" data-region-id=\\\"::nX\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(225, 87, 89);\\\"></span><span>::nX</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(156, 117, 95);\\\"></span><span>::rA</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA::rB\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(118, 183, 178);\\\"></span><span>::rA::rB</span></div>\"] → [true,\"\",\"\"]",
-   "menu: [\"undo\",\"deleteCells\",\"showDefinition\",\"namespaceDetails:nX\",\"moveActiveToTop\",\"autoPlace\",\"autoPlaceAll\",\"toggleDiagnostics *\",\"cellName:show\",\"cellName:shorten *\",\"namespace:show\",\"namespace:dot *\",\"celltypeName\",\"statusSymbols\",\"activeOnly *\",\"colorByRegion *\",\"generate\",\"copyTecsgenCommand:powershell7\",\"copyTecsgenCommand:powershell5\",\"copyTecsgenCommand:cmd\"] → [\"-undo\",\"-deleteCells\",\"-showDefinition\",\"-moveActiveToTop\",\"-autoPlace\",\"-autoPlaceAll\",\"-toggleDiagnostics\",\"cellName:show *\",\"cellName:shorten\",\"namespace:show *\",\"namespace:dot\",\"celltypeName *\",\"statusSymbols *\",\"activeOnly\",\"colorByRegion\",\"-generate\",\"-copyTecsgenCommand:powershell7\",\"-copyTecsgenCommand:powershell5\",\"-copyTecsgenCommand:cmd\"]"
+   "legends: [\"<div class=\\\"namespace-legend-title\\\">名前空間（● 代替中）</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">● nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\",\"<div class=\\\"legend-item\\\" data-region-id=\\\"::nX\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(225, 87, 89);\\\"></span><span>::nX</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(156, 117, 95);\\\"></span><span>::rA</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA::rB\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(118, 183, 178);\\\"></span><span>::rA::rB</span></div>\"] → [\"\",\"\"]",
+   "menu: [\"undo\",\"deleteCells\",\"showDefinition\",\"namespaceDetails:nX\",\"moveActiveToTop\",\"autoPlace\",\"autoPlaceAll\",\"toggleDiagnostics *\",\"activeOnly *\",\"colorByRegion *\",\"generate\",\"copyTecsgenCommand:powershell7\",\"copyTecsgenCommand:powershell5\",\"copyTecsgenCommand:cmd\"] → [\"-undo\",\"-deleteCells\",\"-showDefinition\",\"-moveActiveToTop\",\"-autoPlace\",\"-autoPlaceAll\",\"-toggleDiagnostics\",\"activeOnly\",\"colorByRegion\",\"-generate\",\"-copyTecsgenCommand:powershell7\",\"-copyTecsgenCommand:powershell5\",\"-copyTecsgenCommand:cmd\"]"
   ]
  },
  {
@@ -1015,12 +1018,12 @@
  {
   "step": "restart",
   "changes": [
-   "texts: \"locked|tLocked|RO\" → \"::sMain|locked|tLocked|RO|inNamespace|tX|inner|tX|inA|tMain|a1|tMain|aCellNameLongEnoughToBeShortened|tMain|act|tAct\"",
-   "canvas: \"d07ed1a3c81ed26f\" → \"d13cbe6135d8d98c\"",
+   "texts: \"locked\" → \"::sMain|locked|in--ce|inner|inA|a1|aC--ed|act\"",
+   "canvas: \"f16eb1bf059d95ce\" → \"32d15347744134d6\"",
    "status.diag: \"\" → \"⚠ 0 エラー / 1 警告\"",
    "status.file: \"(未保存)\" → \"main.cdl\"",
    "diagnostics: null → \"種別該当箇所メッセージ操作警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\"",
-   "legends: [] → [\"<div class=\\\"namespace-legend-title\\\">名前空間</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"]",
+   "legends: [] → [\"<div class=\\\"namespace-legend-title\\\">名前空間（● 代替中）</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">● nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"]",
    "menu: [\"-moveActiveToTop\",\"-autoPlaceAll\",\"-toggleDiagnostics\",\"-generate\",\"-copyTecsgenCommand:powershell7\",\"-copyTecsgenCommand:powershell5\",\"-copyTecsgenCommand:cmd\"] → [\"namespaceDetails:nX\",\"moveActiveToTop\",\"autoPlaceAll\",\"toggleDiagnostics *\",\"generate\",\"copyTecsgenCommand:powershell7\",\"copyTecsgenCommand:powershell5\",\"copyTecsgenCommand:cmd\"]"
   ]
  }

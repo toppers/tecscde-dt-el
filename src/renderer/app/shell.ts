@@ -63,6 +63,7 @@ import type { SettingsGateway } from "../gateways/settings-gateway";
 import { LogGateway } from "../gateways/log-gateway";
 import { checkTecsgenVersion } from "./tecsgen-version";
 import { ModelessDialog } from "./modeless-dialog";
+import { openSavePlanDialog } from "./save-plan-dialog";
 import { documentStatusText, documentTitle, inputModeLabel } from "./status-text";
 import { DefinitionFileView } from "./definition-file-view";
 import { CelltypeDetailsView } from "./celltype-details-view";
@@ -155,8 +156,7 @@ export class AppShell {
   private readonly statusFile: HTMLElement;
   private readonly statusRegion: HTMLElement;
   private readonly statusSelection: HTMLElement;
-  private readonly saveTargets: HTMLDetailsElement;
-  private readonly saveTargetList: HTMLElement;
+  private readonly statusEncoding: HTMLElement;
   private readonly statusMessage: HTMLElement;
   private readonly statusMode: HTMLElement;
   private statusMessageTimer: number | undefined;
@@ -239,8 +239,7 @@ export class AppShell {
     this.statusFile = requireEl<HTMLElement>(root, "#status-file");
     this.statusRegion = requireEl<HTMLElement>(root, "#status-region");
     this.statusSelection = requireEl<HTMLElement>(root, "#status-selection");
-    this.saveTargets = requireEl<HTMLDetailsElement>(root, "#save-targets");
-    this.saveTargetList = requireEl<HTMLElement>(root, "#save-target-list");
+    this.statusEncoding = requireEl<HTMLElement>(root, "#status-encoding");
     this.statusMessage = requireEl<HTMLElement>(root, "#status-message");
     this.statusMode = requireEl<HTMLElement>(root, "#status-mode");
     this.exportDialog = requireEl<HTMLElement>(root, "#export-dialog");
@@ -346,9 +345,6 @@ export class AppShell {
     this.disposers.push(this.store.subscribe(() => this.render()));
     this.disposers.push(this.gesture.attach(this.svg));
     this.bindToolbar();
-    const refreshSaveTargets = (): void => this.refreshSaveTargets();
-    this.saveTargets.addEventListener("toggle", refreshSaveTargets);
-    this.disposers.push(() => this.saveTargets.removeEventListener("toggle", refreshSaveTargets));
     this.bindExportDialog();
     this.bindZoomSlider();
     this.bindPaperSelect();
@@ -463,11 +459,7 @@ export class AppShell {
 
   private bindToolbar(): void {
     const selector = this.toolbar.querySelector<HTMLSelectElement>("#tecsgen-copy-shell");
-    const onCopyShellChange = (): void => {
-      this.copyCommandGeneration++;
-      const result = this.toolbar.querySelector<HTMLElement>("#tecsgen-copy-result");
-      if (result) result.textContent = "";
-    };
+    const onCopyShellChange = (): void => { this.copyCommandGeneration++; };
     selector?.addEventListener("change", onCopyShellChange);
     this.disposers.push(() => selector?.removeEventListener("change", onCopyShellChange));
     const onClick = (e: Event): void => {
@@ -714,8 +706,7 @@ export class AppShell {
         this.store.setView(this.store.view.withFilters(this.store.view.filters.withAllRegionsShown()));
         break;
       case "showSaveTargets":
-        this.saveTargets.open = true;
-        this.saveTargets.querySelector("summary")?.focus();
+        openSavePlanDialog(this.svg.ownerDocument, this.savePlanLines());
         break;
       case "focusSearch":
         this.searchBox.focus();
@@ -905,21 +896,15 @@ export class AppShell {
     const generation = ++this.copyCommandGeneration;
     const selected = requested ?? this.toolbar.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")?.value;
     const shell = selected === "powershell5" || selected === "cmd" ? selected : "powershell7";
-    const result = this.toolbar.querySelector<HTMLElement>("#tecsgen-copy-result");
-    if (result) result.textContent = "";
     void tecsgenCommandLine(this.store, this.gateway, this.tecsgen, shell)
       .then(async (commandLine) => {
         if (!commandLine || generation !== this.copyCommandGeneration) return;
         await this.clipboard.writeText(commandLine);
-        if (result && generation === this.copyCommandGeneration) {
-          const label = shell === "cmd" ? "コマンドプロンプト" : shell === "powershell5" ? "PowerShell 5.1" : "PowerShell 7";
-          result.textContent = `${label}用をコピーしました。`;
-        }
+        if (generation !== this.copyCommandGeneration) return;
+        const label = shell === "cmd" ? "コマンドプロンプト" : shell === "powershell5" ? "Windows PowerShell 5" : "PowerShell 7";
+        this.showMessage(`tecsgen コマンドをコピーしました（${label} 用）`);
       })
-      .catch((err: unknown) => {
-        if (result && generation === this.copyCommandGeneration) result.textContent = `コピーできませんでした: ${err instanceof Error ? err.message : String(err)}`;
-        this.reportActionError("copyTecsgenCommand", err);
-      });
+      .catch((err: unknown) => this.reportActionError("copyTecsgenCommand", err));
   }
 
   /** 倍率を 5% 刻みで 1 段変える（Ctrl+／Ctrl−／Ctrl+ホイール。外部仕様7.1.2、三者相違一覧7-10）。 */
@@ -1044,18 +1029,24 @@ export class AppShell {
     if (this.svg.ownerDocument.title !== title) this.svg.ownerDocument.title = title;
     // 末尾の記号だけでは見落とされやすい（実機確認で判明）ため、太字/色でも示す。
     this.statusFile.classList.toggle("dirty", dirty);
-    this.refreshSaveTargets();
+    // 保存の対象に、UTF-8 に変わるファイルがある間だけ出す（外部仕様3.9.4の4）。
+    this.statusEncoding.textContent = this.convertedPaths().length > 0 ? "UTF-8 に変換あり" : "";
     // 診断の件数表示・一覧パネル・ジャンプ機構は `DiagnosticsPanelView`（8.4節）が持つ。
   }
 
-  private refreshSaveTargets(): void {
+  /** 保存すると UTF-8 に変わるファイル。描画のたびに呼ぶので、該当しうるファイルがなければ計画を作らない。 */
+  private convertedPaths(): string[] {
     const encodings = this.store.getLegacyEncodings();
-    // 閉じていても、UTF-8に変わるファイルがあるときだけ見出しで知らせる（外部仕様5.4節）。
-    const plan = this.saveTargets.open || encodings.size > 0 ? getSavePlan(this.store) : undefined;
-    const converted = [...(plan?.references ?? []), plan?.primaryPath ?? ""].filter((path) => encodings.has(path));
-    this.saveTargets.querySelector("summary")!.textContent = converted.length > 0 ? "保存先を確認（UTF-8 に変換あり）" : "保存先を確認";
-    if (!plan || !this.saveTargets.open) return;
-    const { references, primaryPath, choosePrimaryPath, readOnlyPrimary } = plan;
+    if (encodings.size === 0) return [];
+    const { references, primaryPath } = getSavePlan(this.store);
+    return [...references, primaryPath ?? ""].filter((path) => encodings.has(path));
+  }
+
+  /** 外部仕様5.4節: 「保存」で書き込むファイル。 */
+  private savePlanLines(): string[] {
+    const { references, primaryPath, choosePrimaryPath, readOnlyPrimary } = getSavePlan(this.store);
+    const encodings = this.store.getLegacyEncodings();
+    const converted = this.convertedPaths();
     const lines = references.map((path) => `参照 CDL → ${path}`);
     if (primaryPath !== null) lines.push(`主ファイル → ${primaryPath}`);
     if (converted.length > 0) {
@@ -1063,7 +1054,7 @@ export class AppShell {
     }
     if (choosePrimaryPath) lines.push("主ファイルの保存先を指定してください");
     if (readOnlyPrimary) lines.push("主ファイルは閲覧専用です");
-    this.saveTargetList.textContent = lines.join("\n") || "変更のあるファイルはありません";
+    return lines.length > 0 ? lines : ["変更のあるファイルはありません"];
   }
 
   /** 操作の拒否理由や案内をステータスバーに出す。マウス移動では消えず、一定時間後に消える。 */
@@ -1100,8 +1091,15 @@ export class AppShell {
       e.preventDefault();
       this.runAction(action);
     };
+    // 操作を止めるダイアログの間は、キーを window の処理（ここ・図の操作・表示の移動）へ渡さない（第2C章2C.9.3）。
+    const doc = this.svg.ownerDocument;
+    const stopInModal = (e: KeyboardEvent): void => { if (doc.querySelector("dialog:modal")) e.stopPropagation(); };
+    doc.addEventListener("keydown", stopInModal);
     this.win.addEventListener("keydown", onKey);
-    this.disposers.push(() => this.win.removeEventListener("keydown", onKey));
+    this.disposers.push(() => {
+      doc.removeEventListener("keydown", stopInModal);
+      this.win.removeEventListener("keydown", onKey);
+    });
   }
 
   /** 外部仕様7.1.2: スペースを押している間は左ドラッグで表示を移動する。 */

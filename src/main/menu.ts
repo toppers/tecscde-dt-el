@@ -38,7 +38,7 @@ export function buildMenuTemplate(
       separator,
       item("保存", "save", "CmdOrCtrl+S"),
       item("名前を付けて保存…", "saveAs"),
-      item("保存先を確認", "showSaveTargets"),
+      item("保存先を確認…", "showSaveTargets"),
       separator,
       item("図をエクスポート…", "exportDiagram"),
       ...(mac ? [] : [separator, exit]),

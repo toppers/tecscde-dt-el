@@ -33,6 +33,16 @@ function loadDoc(): TecscdeDocument {
 }
 
 describe("ViewState.initial / clampZoom", () => {
+  it("keeps only the settings that settings.json holds when a document is loaded", () => {
+    const saved = DisplayFilters.allVisible()
+      .withShowCelltypeName(false).withCellNameDisplay("shorten").withShowStatusSymbols(false).withNamespaceDisplay("dot");
+    const v = ViewState.initial().zoomAt({ x: 0, y: 0 }, 2).toggleGrid().withSearchQuery("a")
+      .withFilters(saved.withColorByRegion(true).withActiveOnly(true).withEmphasizeCellName(true).withShowSignatureNames(false))
+      .forLoadedDocument({ x: 3, y: 4 });
+    expect(v).toMatchObject({ zoom: 1, panCenter: { x: 3, y: 4 }, gridVisible: false, searchQuery: null });
+    expect(v.filters.equals(saved)).toBe(true);
+  });
+
   it("initial is 100% zoom, origin center, grid off, no filter, no search", () => {
     const v = ViewState.initial();
     expect(v.zoom).toBe(1);

@@ -61,28 +61,6 @@
         opacity: 0.45;
         cursor: default;
       }
-      #save-targets summary {
-        padding: 3px 8px;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 3px;
-        cursor: pointer;
-      }
-      #save-target-list {
-        position: absolute;
-        z-index: 5;
-        top: calc(100% + 4px);
-        left: 8px;
-        max-width: calc(100% - 16px);
-        max-height: min(50vh, 20rem);
-        overflow: auto;
-        padding: 8px 12px;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 3px;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
       #toolbar-mode {
         display: inline-flex;
         gap: 4px;
@@ -107,13 +85,6 @@
         border-radius: 3px;
         background: #fff;
       }
-      #tecsgen-copy-result {
-        max-width: 260px;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        font-size: 11px;
-      }
-      #tecsgen-copy-result:empty { display: none; }
       #toolbar .sep {
         width: 1px;
         align-self: stretch;
@@ -695,6 +666,8 @@
       #status-diag:disabled {
         cursor: default;
       }
+      #status-encoding { color: #b45309; white-space: nowrap; }
+      #status-encoding:empty { display: none; }
       #status-file {
         margin-left: auto;
       }
@@ -750,6 +723,21 @@
         overflow-wrap: anywhere;
       }
       #celltype-details-dialog .celltype-details-close { display: block; margin: 16px 0 0 auto; font: inherit; }
+      #save-plan-dialog {
+        min-width: 320px;
+        max-width: min(720px, calc(100vw - 32px));
+        max-height: calc(100vh - 48px);
+        overflow: auto;
+        padding: 20px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      #save-plan-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+      #save-plan-dialog h2 { margin: 0 0 12px; font-size: 17px; }
+      #save-plan-dialog p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      #save-plan-dialog button { display: block; margin: 16px 0 0 auto; font: inherit; }
       #about-dialog {
         width: 520px;
         max-width: calc(100vw - 32px);
@@ -858,10 +846,6 @@
           <button data-mode="newCell" type="button" aria-pressed="false">セル新規作成</button>
         </div>
         <button data-action="save" type="button">保存</button>
-        <details id="save-targets">
-          <summary>保存先を確認</summary>
-          <div id="save-target-list" role="status" tabindex="0"></div>
-        </details>
         <button data-action="saveAs" type="button">名前を付けて保存</button>
         <button data-action="exportDiagram" type="button">エクスポート</button>
         <button data-action="clear" type="button" title="参照セルを保持して、空の主ファイルを作成する">新規作成</button>
@@ -888,7 +872,6 @@
             <option value="powershell5">Windows PowerShell 5</option>
             <option value="cmd">コマンドプロンプト</option>
           </select>
-          <span id="tecsgen-copy-result" role="status" aria-live="polite"></span>
         </div>
         <button data-action="about" type="button" title="バージョン情報を表示する（外部仕様3.8）">情報</button>
         <span class="sep"></span>
@@ -967,6 +950,7 @@
         <span id="status-selection" role="status"></span>
         <span id="status-message" role="status" aria-live="polite"></span>
         <button id="status-diag" type="button" title="診断一覧を表示/非表示"></button>
+        <span id="status-encoding" role="status" title="保存すると UTF-8 に変わるファイルがあります（「ファイル > 保存先を確認…」で確かめられます）"></span>
         <span id="status-file"></span>
       </div>
       <div id="file-browser" hidden></div>
