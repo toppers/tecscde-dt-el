@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const { dirname, join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { choose, diagram, saveTargets, start, waitFor } = require("./v050-electron.cjs");
 
@@ -254,7 +254,7 @@ async function verifyCdlFileList(directory) {
   const options = fixture(directory);
   const tree = join(directory, "tree");
   mkdirSync(join(tree, "child"), { recursive: true });
-  for (const [path, text] of [["b.cdl", "// b\n"], ["a.CDL", "// a\n"], [join("child", "Child.CDL"), "// child\n"],
+  for (const [path, text] of [["b.cdl", "// b\nsignature sB { void f(void); };\nregion rB {\n  [allocator(eA.f.x = cA.g)]\n  cell tA InB { };\n};\n"], ["a.CDL", "// a\n[active]\ncelltype tA { attr { int v = 1; }; };\ncell = ;\n"], [join("child", "Child.CDL"), "// child\n"],
     ["_ROOT_CDL_FILES.txt", "V0.7.0 root list\n"]]) writeFileSync(join(tree, path), text);
   const read = (...path) => readFileSync(join(tree, ...path), "utf8");
   const app = await start(directory, options);
@@ -285,9 +285,22 @@ async function verifyCdlFileList(directory) {
       assert.equal(md5, createHash("md5").update(readFileSync(path)).digest("hex"));
       assert.equal(Date.parse(timestamp), Math.floor(statSync(path).mtimeMs / 1000) * 1000);
     }
+    // 索引を番号からたどった CDL の、その行に定義がある（外部仕様5.3.z項目2）。
+    const definitions = read("_TECS_DEF.tsv").trimEnd().split("\n").map((line) => line.split("\t"));
+    assert.deepEqual(definitions.map((columns) => columns.slice(0, 4)),
+      [["signature", "sB", "1-2", "2"], ["celltype", "tA", "1-1", "2"], ["cell", "rB::InB", "1-2", "4"]]);
+    const starts = definitions.map(([, , ref, line, md5]) => {
+      const [list, position] = ref.split("-");
+      const listPath = root.split("\n")[list - 1].split("\t")[3];
+      const bytes = readFileSync(join(dirname(listPath), readFileSync(listPath, "utf8").split("\n")[position - 1]));
+      assert.equal(md5, createHash("md5").update(bytes).digest("hex"));
+      return bytes.toString("utf8").split("\n")[line - 1].trim();
+    });
+    assert.deepEqual(starts, ["signature sB { void f(void); };", "[active]", "[allocator(eA.f.x = cA.g)]"]);
+    await status("a.CDL（構文エラー）");
     // 更新日時だけが変わっても、確認は出ず、書き込みもしない。
     utimesSync(join(tree, "_CDL_FILES.txt"), new Date(0), new Date(0));
-    assert.deepEqual(await generate("変更なしの一覧: 3件"), []);
+    assert.deepEqual(await generate("変更なしの一覧: 4件"), []);
     assert.equal(read("_ROOT_CDL_FILES.tsv"), root);
 
     writeFileSync(join(tree, "_CDL_FILES.txt"), "keep this existing list\n");
@@ -304,7 +317,7 @@ async function verifyCdlFileList(directory) {
     const found = await app.evaluate(`window.tecscde.file.resolveImports(${JSON.stringify(join(directory, "main.cdl"))},
       ["a.CDL", "hidden.cdl", "child/Child.CDL"].map((specifier) => ({ kind: "import", specifier })),
       { importPaths: [${JSON.stringify(tree)}], systemDirs: [${JSON.stringify(tree)}] })`);
-    assert.deepEqual(found.map((item) => item.content ?? item.error), ["// a\n", "not-found", "// child\n"]);
+    assert.deepEqual(found.map((item) => item.content ?? item.error), [read("a.CDL"), "not-found", "// child\n"]);
     console.log("PASS: CDL file lists are written, confirmed before overwriting, and used by import");
   } finally {
     await app.stop();

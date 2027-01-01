@@ -100,6 +100,8 @@ describe("registerIpcHandlers", () => {
         "file:chooseFolder",
         "file:readDefinitionFile",
         "file:planCdlFileLists",
+        "file:readPlannedCdl",
+        "file:setCdlDefinitions",
         "file:applyCdlFileLists",
         "file:confirmCdlFileLists",
         "file:chooseSavePath",

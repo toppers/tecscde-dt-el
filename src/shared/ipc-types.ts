@@ -58,12 +58,24 @@ export interface DirEntry {
   readonly kind: "directory" | "file";
 }
 
+/** 「`_ROOT_CDL_FILES.tsv` の番号」-「`_CDL_FILES.txt` の行の位置」。どちらも 1 から（外部仕様5.3.y項目3）。 */
+export type CdlRef = string;
+export type PlannedCdl = { readonly kind: "ok"; readonly text: string } | { readonly kind: "failed"; readonly detail: string };
+/** `_TECS_DEF.tsv` の1行（外部仕様5.3.z）。MD5 値は main が足す。 */
+export interface CdlDefinition {
+  readonly kind: "signature" | "celltype" | "cell";
+  readonly name: string;
+  readonly ref: CdlRef;
+  readonly line: number;
+}
 export type CdlFileListPlan =
-  | { readonly kind: "planned"; readonly planId: string; readonly items: readonly { readonly path: string; readonly status: "new" | "same" | "differs" }[] }
+  | { readonly kind: "planned"; readonly planId: string; readonly items: readonly { readonly path: string; readonly status: "new" | "same" | "differs" }[];
+      readonly cdlFiles: readonly { readonly ref: CdlRef; readonly path: string }[] }
   | { readonly kind: "empty" }
   | { readonly kind: "failed"; readonly path: string; readonly detail: string };
 export type CdlFileListResult =
-  | { readonly kind: "ok"; readonly rootListPath: string; readonly listCount: number; readonly skippedSame: number }
+  | { readonly kind: "ok"; readonly rootListPath: string; readonly listCount: number; readonly skippedSame: number;
+      readonly defListPath: string; readonly definitionCount: number }
   | { readonly kind: "empty" }
   | { readonly kind: "changed"; readonly path: string }
   | { readonly kind: "failed"; readonly path: string; readonly detail: string; readonly writtenPaths: readonly string[] };
@@ -323,6 +335,8 @@ export interface TecscdeApi {
   readonly file: {
     readDefinitionFile(path: string): Promise<OpenFileEntry>;
     planCdlFileLists(root: string): Promise<CdlFileListPlan>;
+    readPlannedCdl(planId: string, ref: CdlRef): Promise<PlannedCdl>;
+    setCdlDefinitions(planId: string, definitions: readonly CdlDefinition[]): Promise<CdlFileListPlan>;
     applyCdlFileLists(planId: string): Promise<CdlFileListResult>;
     confirmCdlFileLists(paths: readonly string[]): Promise<boolean>;
     save(path: string, content: string): Promise<void | SourceWriteReceipt>;

@@ -1,4 +1,6 @@
-import type { CdlFileListPlan, CdlFileListResult, ToolSettings, ToolSettingsUpdateResult } from "../../shared/ipc-types";
+import { CdlDocumentBuilder } from "../cdl/cst";
+import { ToolInfoValidator } from "../cdl/tool-info";
+import type { CdlDefinition, CdlFileListPlan, CdlFileListResult, CdlRef, PlannedCdl, ToolSettings, ToolSettingsUpdateResult } from "../../shared/ipc-types";
 
 /** 対象ディレクトリは、他のツール設定と同じ`getToolSettings`・`updateToolSettings`で読み書きする（三者相違一覧1-6）。 */
 interface Settings {
@@ -8,6 +10,8 @@ interface Settings {
 }
 interface Files {
   planCdlFileLists(root: string): Promise<CdlFileListPlan>;
+  readPlannedCdl(planId: string, ref: CdlRef): Promise<PlannedCdl>;
+  setCdlDefinitions(planId: string, definitions: readonly CdlDefinition[]): Promise<CdlFileListPlan>;
   applyCdlFileLists(planId: string): Promise<CdlFileListResult>;
   confirmCdlFileLists(paths: readonly string[]): Promise<boolean>;
 }
@@ -71,16 +75,30 @@ export class CdlFileListView {
       const root = this.input.value;
       if (!await this.saveRoot(root)) return;
       if (this.disposed || token !== this.generation) return;
-      const plan = await this.files.planCdlFileLists(root);
+      const lists = await this.files.planCdlFileLists(root);
       if (this.disposed || token !== this.generation) return;
-      if (plan.kind === "empty") { this.show("CDLファイルが見つかりませんでした。"); return; }
-      if (plan.kind === "failed") { this.show(`${plan.path}: ${plan.detail}`); return; }
+      if (lists.kind === "empty") { this.show("CDLファイルが見つかりませんでした。"); return; }
+      if (lists.kind === "failed") { this.show(`${lists.path}: ${lists.detail}`); return; }
+      const definitions: CdlDefinition[] = [], incomplete: string[] = [];
+      for (const { ref, path } of lists.cdlFiles) {
+        const cdl = await this.files.readPlannedCdl(lists.planId, ref);
+        if (this.disposed || token !== this.generation) return;
+        if (cdl.kind === "failed") { incomplete.push(`${path}（読み込めません: ${cdl.detail}）`); continue; }
+        const parsed = CdlDocumentBuilder.build(ToolInfoValidator.extractBlocks(cdl.text).sourceWithBlanks);
+        if (parsed.diagnostics.length > 0) incomplete.push(`${path}（構文エラー）`);
+        for (const definition of parsed.definitions) definitions.push({ ...definition, ref });
+      }
+      const plan = await this.files.setCdlDefinitions(lists.planId, definitions);
+      if (this.disposed || token !== this.generation) return;
+      if (plan.kind !== "planned") { this.show(plan.kind === "failed" ? `${plan.path}: ${plan.detail}` : "CDLファイルが見つかりませんでした。"); return; }
       const changed = plan.items.filter((item) => item.status === "differs").map((item) => item.path);
       if (changed.length && !await this.files.confirmCdlFileLists(changed)) { this.show("キャンセルしました。"); return; }
       if (this.disposed || token !== this.generation) return;
       const result = await this.files.applyCdlFileLists(plan.planId);
-      if (result.kind === "ok") this.show(`${result.rootListPath}\n子一覧: ${result.listCount}件／変更なしの一覧: ${result.skippedSame}件（ルート一覧を含む）`);
-      else if (result.kind === "failed") this.show(`${result.path}: ${result.detail}\n書込済み: ${result.writtenPaths.join(", ")}`);
+      if (result.kind === "ok") this.show(`${result.rootListPath}\n${result.defListPath}\n子一覧: ${result.listCount}件／定義: ${result.definitionCount}件／変更なしの一覧: ${result.skippedSame}件（ルート一覧と索引を含む）` +
+        (incomplete.length ? `\n読み取れない箇所があるCDL: ${incomplete.length}件（読み取れた定義だけを索引に載せました）\n${incomplete.join("\n")}` : ""));
+      else if (result.kind === "failed") this.show(`${result.path}: ${result.detail}\n書込済み: ${result.writtenPaths.join(", ")}` +
+        (result.writtenPaths.length ? "\n一覧と索引が食い違っているおそれがあります。もう一度作成してください。" : ""));
       else if (result.kind === "changed") this.show(`一覧が変更されたため中止しました: ${result.path}`);
       else this.show("CDLファイルが見つかりませんでした。");
     } catch (error) { this.show(error); }

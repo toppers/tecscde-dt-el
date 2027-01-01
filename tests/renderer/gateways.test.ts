@@ -19,7 +19,7 @@ function stubApi(): TecscdeApi {
       loadGrammarAssets: vi.fn().mockResolvedValue({ runtimeWasm: new Uint8Array(), cdlWasm: new Uint8Array() }),
     },
     file: {
-      readDefinitionFile: vi.fn(), planCdlFileLists: vi.fn(), applyCdlFileLists: vi.fn(), confirmCdlFileLists: vi.fn(),
+      readDefinitionFile: vi.fn(), planCdlFileLists: vi.fn(), readPlannedCdl: vi.fn(), setCdlDefinitions: vi.fn(), applyCdlFileLists: vi.fn(), confirmCdlFileLists: vi.fn(),
       save: vi.fn().mockResolvedValue(undefined),
       saveAs: vi.fn().mockResolvedValue(null),
       export: vi.fn().mockResolvedValue(undefined),

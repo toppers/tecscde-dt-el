@@ -39,6 +39,8 @@ const api: TecscdeApi = {
   file: {
     readDefinitionFile: (path) => ipcRenderer.invoke("file:readDefinitionFile", path),
     planCdlFileLists: (root) => ipcRenderer.invoke("file:planCdlFileLists", root),
+    readPlannedCdl: (planId, ref) => ipcRenderer.invoke("file:readPlannedCdl", planId, ref),
+    setCdlDefinitions: (planId, definitions) => ipcRenderer.invoke("file:setCdlDefinitions", planId, definitions),
     applyCdlFileLists: (planId) => ipcRenderer.invoke("file:applyCdlFileLists", planId),
     confirmCdlFileLists: (paths) => ipcRenderer.invoke("file:confirmCdlFileLists", paths),
     save: (path: string, content: string): Promise<void | SourceWriteReceipt> => ipcRenderer.invoke("file:save", path, content),

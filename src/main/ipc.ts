@@ -12,7 +12,7 @@ import { ToolSettingsService, chooseCppPath } from "./tool-settings.js";
 import { getAppInformation } from "./app-information.js";
 import { formatTecsgenCommand } from "./tecsgen-command-copy.js";
 import { CdlFileListService } from "./cdl-file-list.js";
-import type { ExportFormat, ImportRequest, ImportResolutionOptions, LogKind, PdfPage, SessionSnapshot, ToolSettingsUpdate } from "../shared/ipc-types.js";
+import type { CdlDefinition, CdlRef, ExportFormat, ImportRequest, ImportResolutionOptions, LogKind, PdfPage, SessionSnapshot, ToolSettingsUpdate } from "../shared/ipc-types.js";
 
 /**
  * macOSでは全ウィンドウを閉じてもアプリは終了せず、Dockから再度開くと`createWindow()`が
@@ -62,6 +62,8 @@ export function registerIpcHandlers(
   ipcMain.handle("file:openPath", (_e, path: string) => fileService.openPath(path));
   ipcMain.handle("file:readDefinitionFile", (_e, path: string) => fileService.readTextForView(path));
   ipcMain.handle("file:planCdlFileLists", (_e, root: string) => cdlLists.plan(root));
+  ipcMain.handle("file:readPlannedCdl", (_e, planId: string, ref: CdlRef) => cdlLists.readCdl(planId, ref));
+  ipcMain.handle("file:setCdlDefinitions", (_e, planId: string, definitions: readonly CdlDefinition[]) => cdlLists.setDefinitions(planId, definitions));
   ipcMain.handle("file:applyCdlFileLists", (_e, planId: string) => cdlLists.apply(planId));
   ipcMain.handle("file:confirmCdlFileLists", async (_e, paths: readonly string[]) => {
     if (!Array.isArray(paths) || !paths.every((path) => typeof path === "string")) throw new Error("確認対象が不正です。");

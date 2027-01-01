@@ -22,25 +22,12 @@ import { destinationKey, fileWrites, type WriteReceipt } from "./write-queue.js"
 import { isUnderAny } from "../shared/path-under.js";
 import { PdfExporter } from "./pdf-exporter.js";
 import { CdlFileLists } from "./cdl-file-list.js";
+import { decodeBuffer } from "./decode-text.js";
 import { splitCommand } from "./tecsgen-path-resolver.js";
 
 // 第7C章7.7.4節（#10）: tecsgenオプション形式ファイルもファイルブラウザに列挙する。
 // 三形式とも大文字小文字を区別せず、I/O用の元パス表記を維持する。
 const isBrowsable = (name: string): boolean => fileKind(name) !== undefined;
-
-/** UTF-8を第一候補とし、レガシーCDL用にShift_JIS/EUC-JPへのフォールバックを試行する。 */
-function decodeBuffer(buf: Buffer): Pick<OpenFileEntry, "content" | "legacyEncoding"> {
-  const decode = (encoding: string): string => new TextDecoder(encoding, { fatal: true }).decode(buf);
-  try {
-    return { content: decode("utf-8") };
-  } catch {
-    try {
-      return { content: decode("shift_jis"), legacyEncoding: "Shift_JIS" };
-    } catch {
-      return { content: decode("euc-jp"), legacyEncoding: "EUC-JP" };
-    }
-  }
-}
 
 export class FileService {
   private acceptingWrites = true;

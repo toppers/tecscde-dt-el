@@ -142,7 +142,19 @@ export interface CompositeDecl {
   readonly active: boolean;
 }
 
+/** 外部仕様5.3.z: 定義の索引に載せる定義。`name` は完全な名前（先頭の `::` は付けない）、`line` は指定子を含む始まりの行。 */
+export interface DefinitionDecl {
+  readonly kind: "signature" | "celltype" | "cell";
+  readonly name: string;
+  readonly line: number;
+}
+
+const DEFINITION_KINDS: Readonly<Record<string, DefinitionDecl["kind"]>> = {
+  signature: "signature", celltype: "celltype", composite_celltype: "celltype", cell: "cell",
+};
+
 export interface ParsedCdl {
+  readonly definitions: readonly DefinitionDecl[];
   readonly signatures: readonly SignatureDecl[];
   readonly typedefs: readonly LocalTypedefDecl[];
   readonly celltypes: readonly CelltypeDecl[];
@@ -207,6 +219,16 @@ function hasActiveSpecifier(node: Node): boolean {
   return false;
 }
 
+/** `[prototype]` が付いているか。`allocator(...)` の中の識別子と混同しないよう、指定子ごとに全文を比べる。 */
+function hasPrototypeSpecifier(node: Node): boolean {
+  return node.childForFieldName("specifiers")?.namedChildren.some((child) => child?.text === "prototype") ?? false;
+}
+
+/** 本体（`{`）があるか。構文エラーの回復で補われた `{` は数えない。 */
+function hasBody(statement: Node): boolean {
+  return statement.children.some((child) => child?.type === "{" && !child.isMissing);
+}
+
 export class CdlDocumentBuilder {
   private constructor() {}
 
@@ -221,6 +243,7 @@ export class CdlDocumentBuilder {
     const parser = CdlGrammar.parserInstance;
     const tree = parser.parse(sourceWithBlanks);
     const diagnostics: Diagnostic[] = [];
+    const definitions: DefinitionDecl[] = [];
     const signatures: SignatureDecl[] = [];
     const typedefs: LocalTypedefDecl[] = [];
     const celltypes: CelltypeDecl[] = [];
@@ -231,7 +254,7 @@ export class CdlDocumentBuilder {
     const scopes: CdlScope[] = [];
 
     const root = tree?.rootNode;
-    if (!root) return { signatures, typedefs, celltypes, cells, imports, generates, composites, diagnostics, scopes };
+    if (!root) return { definitions, signatures, typedefs, celltypes, cells, imports, generates, composites, diagnostics, scopes };
 
     const visitNested = (node: Node, parentPath: string): void => {
       const statement = node.type === "specified_statement" ? node.childForFieldName("statement") :
@@ -252,6 +275,15 @@ export class CdlDocumentBuilder {
           }
         }
         return;
+      }
+      const definitionKind = DEFINITION_KINDS[statement.type];
+      const definitionName = definitionKind && statement.childForFieldName("name")?.text;
+      if (definitionKind && definitionName && hasBody(statement) && !hasPrototypeSpecifier(node)) {
+        definitions.push({
+          kind: definitionKind,
+          name: parentPath === "::" ? definitionName : `${parentPath.slice(2)}::${definitionName}`,
+          line: node.startPosition.row + 1,
+        });
       }
       switch (statement.type) {
         case "cell": {
@@ -306,7 +338,7 @@ export class CdlDocumentBuilder {
     if (root.hasError) CdlDocumentBuilder.collectSyntaxDiagnostics(root, diagnostics);
 
     tree?.delete();
-    return { signatures, typedefs, celltypes, cells, imports, generates, composites, diagnostics, scopes };
+    return { definitions, signatures, typedefs, celltypes, cells, imports, generates, composites, diagnostics, scopes };
   }
 
   private static collectGenerate(node: Node, scopePath: string): GenerateDecl | undefined {
