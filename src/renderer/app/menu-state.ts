@@ -53,8 +53,8 @@ export interface MenuStateInput {
   readonly hasDefinition: boolean;
 }
 
-/** ストアの状態から決まる、今は実行できない操作。メニューとツールバーが共用する。 */
-export function disabledActions(store: AppStore): string[] {
+/** ストアの状態から決まる、今は実行できない操作。 */
+function disabledActions(store: AppStore): string[] {
   const document = store.getDocument();
   const enabled: Readonly<Record<string, boolean>> = {
     undo: store.canUndo,

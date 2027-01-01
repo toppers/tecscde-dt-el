@@ -248,6 +248,58 @@ async function verifyModalKeys(directory) {
   }
 }
 
+/** CDL ファイル一覧の作成（`stage3-electron-smoke.mjs` から移した）。7G.6。 */
+async function verifyCdlFileList(directory) {
+  mkdirSync(directory);
+  const options = fixture(directory);
+  const tree = join(directory, "tree");
+  mkdirSync(join(tree, "child"), { recursive: true });
+  for (const [path, text] of [["b.cdl", "// b\n"], ["a.CDL", "// a\n"], [join("child", "Child.CDL"), "// child\n"]]) writeFileSync(join(tree, path), text);
+  const read = (...path) => readFileSync(join(tree, ...path), "utf8");
+  const app = await start(directory, options);
+  const status = (text) => waitFor(`CDL list status: ${text}`, () => app.evaluate(
+    `document.querySelector(".cdl-file-list-section [role=status]").textContent.includes(${JSON.stringify(text)})`));
+  /** 一覧を作る。上書きの確認が出たら `response` で答え、確認の内容を返す。 */
+  const generate = async (text, response = 1) => {
+    await app.main(`v080.boxes = []; electron.dialog.showMessageBox = async (...args) => { v080.boxes.push(args.at(-1)); return { response: ${response} }; };`);
+    await app.evaluate('document.querySelector(".cdl-file-list-section [role=status]").textContent = ""; document.querySelector("[data-list-action=generate]").click(); true');
+    await status(text);
+    return app.main("return v080.boxes;");
+  };
+  try {
+    await waitFor("Fixture did not load", async () => (await diagram(app).cells()).includes("locked"));
+    await app.main(STUBS);
+    await app.main(`electron.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [${JSON.stringify(tree)}] });`);
+    await choose(app, "cdlFileList");
+    await waitFor("CDL list section did not open", () => app.evaluate('!!document.querySelector("dialog[open] #cdl-list-root")'));
+    await app.evaluate('document.querySelector("[data-list-action=browse]").click(); true');
+    await waitFor("Folder not chosen", () => app.evaluate(`document.querySelector("#cdl-list-root").value === ${JSON.stringify(tree)}`));
+    assert.deepEqual(await generate("子一覧: 2件"), []);
+    assert.equal(read("_CDL_FILES.txt"), "a.CDL\nb.cdl\n");
+    assert.equal(read("child", "_CDL_FILES.txt"), "Child.CDL\n");
+    const root = read("_ROOT_CDL_FILES.txt");
+    assert.deepEqual(root.split("\n").filter(Boolean).sort(), [join(tree, "_CDL_FILES.txt"), join(tree, "child", "_CDL_FILES.txt")].sort());
+
+    writeFileSync(join(tree, "_CDL_FILES.txt"), "keep this existing list\n");
+    const boxes = await generate("キャンセル");
+    assert.equal(boxes.length, 1);
+    assert.deepEqual([boxes[0].defaultId, boxes[0].cancelId], [1, 1]);
+    assert.deepEqual([read("_CDL_FILES.txt"), read("_ROOT_CDL_FILES.txt")], ["keep this existing list\n", root]);
+    assert.equal((await generate("子一覧: 2件", 0)).length, 1);
+    assert.equal(read("_CDL_FILES.txt"), "a.CDL\nb.cdl\n");
+
+    // 一覧にないファイルは、import の探索で見つからない。
+    writeFileSync(join(tree, "hidden.cdl"), "// hidden\n");
+    const found = await app.evaluate(`window.tecscde.file.resolveImports(${JSON.stringify(join(directory, "main.cdl"))},
+      ["a.CDL", "hidden.cdl", "child/Child.CDL"].map((specifier) => ({ kind: "import", specifier })),
+      { importPaths: [${JSON.stringify(tree)}], systemDirs: [${JSON.stringify(tree)}] })`);
+    assert.deepEqual(found.map((item) => item.content ?? item.error), ["// a\n", "not-found", "// child\n"]);
+    console.log("PASS: CDL file lists are written, confirmed before overwriting, and used by import");
+  } finally {
+    await app.stop();
+  }
+}
+
 async function run() {
   // tecsgen は環境によって有無が違うので、見つからない状態にそろえる。
   process.env.PATH = process.platform === "win32" ? join(process.env.SystemRoot, "System32") : "/usr/bin:/bin";
@@ -256,7 +308,10 @@ async function run() {
     const results = await record(directory, fixture(directory));
     // 手順ごとに、直前から変わった値だけを残す（全部を残すと大きく、差分が読めない）。
     const steps = results.map(({ step, state }, index) => ({ step, changes: index === 0 ? state : differences(results[index - 1].state, state) }));
-    if (!process.argv.includes("--record")) await verifyModalKeys(join(directory, "modal-keys"));
+    if (!process.argv.includes("--record")) {
+      await verifyModalKeys(join(directory, "modal-keys"));
+      await verifyCdlFileList(join(directory, "cdl-list"));
+    }
     if (process.argv.includes("--record")) {
       writeFileSync(BASELINE, JSON.stringify(steps, null, 1) + "\n");
       console.log(`RECORDED: ${steps.length} steps`);

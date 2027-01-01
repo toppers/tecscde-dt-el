@@ -22,6 +22,7 @@ import type { TecsgenResult } from "../../src/shared/ipc-types";
 import { APP_COMMIT, APP_VERSION } from "../../src/renderer/app-info";
 import { AppStore } from "../../src/renderer/app/store";
 import { AppShell } from "../../src/renderer/app/shell";
+import { FakeMenu } from "./fake-menu";
 import { PngExporter, PngExportTooLargeError } from "../../src/renderer/export/png-exporter";
 
 const celltypesText = readFileSync(resolve(__dirname, "../../public/samples/celltypes.cdl"), "utf-8");
@@ -102,55 +103,16 @@ function fakeTecsgen(result: Partial<TecsgenResult> = {}): { gateway: TecsgenGat
 const BODY_HTML = `
   <div id="app">
     <div id="toolbar">
-      <button data-action="openFolder" type="button">フォルダを開く</button>
-      <button data-action="save" type="button">保存</button>
-      <button data-action="saveAs" type="button">名前を付けて保存</button>
-      <button data-action="exportDiagram" type="button">エクスポート</button>
-      <button data-action="clear" type="button">新規作成</button>
-      <button data-action="deleteCells" type="button">選択セルを削除</button>
-      <button data-action="undo" type="button">元に戻す</button>
-      <button data-action="redo" type="button">やり直し</button>
-      <button data-action="alignTop" type="button">上端をそろえる</button>
-      <button data-action="alignLeft" type="button">左端をそろえる</button>
-      <button data-action="zoomReset" type="button">Reset Rate</button>
       <input id="zoom-slider" type="range" min="5" max="200" step="1" value="100" />
-      <button data-action="toggleGrid" type="button">グリッド</button>
-      <button data-action="toggleNavigator" type="button">ナビゲータ</button>
-      <button data-action="generate" type="button">実行</button>
-      <button data-action="copyTecsgenCommand" type="button">コマンドをコピー</button>
-      <select id="tecsgen-copy-shell" aria-label="コピー先のシェル">
-        <option value="powershell7">PowerShell 7</option>
-        <option value="powershell5">Windows PowerShell 5</option>
-        <option value="cmd">コマンドプロンプト</option>
-      </select>
-      <button data-action="about" type="button">情報</button>
       <div id="search-box">
         <input type="search" id="search-input" />
         <span id="search-count"></span>
-        <button data-action="searchPrev" type="button">↑</button>
-        <button data-action="searchNext" type="button">↓</button>
         <div id="search-results"></div>
       </div>
-    </div>
-    <div id="display-bar">
-      <details id="panel-visibility">
-        <summary>表示</summary>
-        <div id="panel-visibility-options">
-          <label><input type="checkbox" data-panel="toolbar" checked /> ツールバー</label>
-          <label><input type="checkbox" data-panel="palette" checked /> セルタイプ一覧</label>
-          <label><input type="checkbox" data-panel="property-panel" checked /> プロパティ</label>
-          <label><input type="checkbox" data-panel="statusbar" checked /> ステータス表示</label>
-          <label><input type="checkbox" data-panel="file-browser" checked /> ファイルブラウザ</label>
-        </div>
-      </details>
       <div id="region-filter">
         <button type="button" id="region-filter-toggle">リージョン</button>
         <div id="region-filter-popover" hidden></div>
       </div>
-      <label><input type="checkbox" id="filter-color" /> 色分け</label>
-      <label><input type="checkbox" id="filter-signature" /> シグニチャ名</label>
-      <label><input type="checkbox" id="filter-emphasize" /> セル名強調</label>
-      <select id="paper-select"><option value="A4:LANDSCAPE">A4 横</option><option value="A4:PORTRAIT">A4 縦</option><option value="A3:LANDSCAPE">A3 横</option><option value="A3:PORTRAIT">A3 縦</option><option value="A2:LANDSCAPE">A2 横</option><option value="A2:PORTRAIT">A2 縦</option></select>
     </div>
     <div id="main">
       <div id="file-browser"></div>
@@ -210,6 +172,7 @@ const BODY_HTML = `
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 let mounted: AppShell | undefined;
+let menu: FakeMenu;
 
 function mountShell(
   clipboard: ClipboardGateway = fakeClipboard(),
@@ -221,7 +184,8 @@ function mountShell(
 ): { shell: AppShell; store: AppStore; clipboard: ClipboardGateway } {
   document.body.innerHTML = BODY_HTML;
   const store = new AppStore(doc);
-  const shell = new AppShell({ root: document, store, gateway, clipboard, tecsgen, windowGateway, runtimeVersions, win: window });
+  menu = new FakeMenu();
+  const shell = new AppShell({ root: document, store, gateway, clipboard, tecsgen, windowGateway, runtimeVersions, menu: menu.gateway, win: window });
   shell.start();
   mounted = shell;
   return { shell, store, clipboard };
@@ -242,15 +206,13 @@ describe("AppShell — DOM wiring", () => {
   });
 
 
-  it("updates paper size from the toolbar and tracks it as one undoable change", () => {
+  it("updates paper size from the menu and tracks it as one undoable change", () => {
     const { store } = mountShell();
-    const select = document.querySelector<HTMLSelectElement>("#paper-select")!;
     const svg = document.querySelector<SVGSVGElement>("#canvas")!;
     const original = store.getDocument();
-    expect(select.value).toBe("A4:LANDSCAPE");
+    expect(menu.isChecked("paper:A4:LANDSCAPE")).toBe(true);
 
-    select.value = "A3:PORTRAIT";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    menu.choose("paper:A3:PORTRAIT");
     expect(store.getDocument().paper.contentSize()).toEqual({ width: 277, height: 400 });
     expect(Number(svg.getAttribute("height"))).toBeCloseTo(400 * store.view.pxPerMm);
     expect(store.history.past).toHaveLength(1);
@@ -258,10 +220,10 @@ describe("AppShell — DOM wiring", () => {
 
     store.undo();
     expect(store.getDocument().paper).toBe(original.paper);
-    expect(select.value).toBe("A4:LANDSCAPE");
+    expect(menu.isChecked("paper:A4:LANDSCAPE")).toBe(true);
     expect(store.isDirty()).toBe(false);
     store.redo();
-    expect(select.value).toBe("A3:PORTRAIT");
+    expect(menu.isChecked("paper:A3:PORTRAIT")).toBe(true);
     expect(store.getDocument().paper.size).toBe("A3");
   });
 
@@ -269,14 +231,12 @@ describe("AppShell — DOM wiring", () => {
     const { gateway, saveCalls } = fakeFileGateway();
     const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
     store.markSaved("C:/diagram.cde");
-    const select = document.querySelector<HTMLSelectElement>("#paper-select")!;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    menu.choose("paper:A4:LANDSCAPE");
     expect(store.history.past).toHaveLength(0);
     expect(store.isDirty()).toBe(false);
 
-    select.value = "A2:LANDSCAPE";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-    document.querySelector<HTMLButtonElement>("[data-action='save']")!.click();
+    menu.choose("paper:A2:LANDSCAPE");
+    menu.choose("save");
     await flush();
     expect(saveCalls).toHaveLength(1);
     const saved = CdlDocumentLoader.loadSources([
@@ -296,7 +256,7 @@ describe("AppShell — DOM wiring", () => {
     const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
     const original = store.getDocument();
 
-    document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+    menu.choose("exportDiagram");
     expect(document.querySelector<HTMLElement>("#export-dialog")!.hidden).toBe(false);
     document.querySelector<HTMLButtonElement>("#export-confirm")!.click();
     await flush();
@@ -318,7 +278,7 @@ describe("AppShell — DOM wiring", () => {
     const original = store.getDocument();
     const canUndo = store.canUndo;
 
-    document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+    menu.choose("exportDiagram");
     document.querySelector<HTMLSelectElement>("#export-range")!.value = "content";
     document.querySelector<HTMLButtonElement>("#export-confirm")!.click();
     await flush();
@@ -346,7 +306,7 @@ describe("AppShell — DOM wiring", () => {
     const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
     const original = store.getDocument();
     try {
-      document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+      menu.choose("exportDiagram");
       const format = document.querySelector<HTMLSelectElement>("#export-format")!;
       format.value = "png";
       format.dispatchEvent(new Event("change", { bubbles: true }));
@@ -374,7 +334,7 @@ describe("AppShell — DOM wiring", () => {
     const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+      menu.choose("exportDiagram");
       const format = document.querySelector<HTMLSelectElement>("#export-format")!;
       format.value = "png";
       format.dispatchEvent(new Event("change", { bubbles: true }));
@@ -398,7 +358,7 @@ describe("AppShell — DOM wiring", () => {
     const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
     const doc = store.getDocument();
 
-    document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+    menu.choose("exportDiagram");
     const format = document.querySelector<HTMLSelectElement>("#export-format")!;
     format.value = "pdf";
     format.dispatchEvent(new Event("change", { bubbles: true }));
@@ -422,7 +382,7 @@ describe("AppShell — DOM wiring", () => {
     const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
     const doc = store.getDocument();
 
-    document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+    menu.choose("exportDiagram");
     document.querySelector<HTMLSelectElement>("#export-format")!.value = "pdf";
     document.querySelector<HTMLSelectElement>("#export-range")!.value = "content";
     document.querySelector<HTMLButtonElement>("#export-confirm")!.click();
@@ -446,7 +406,7 @@ describe("AppShell — DOM wiring", () => {
     const doc = store.getDocument();
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+      menu.choose("exportDiagram");
       document.querySelector<HTMLSelectElement>("#export-format")!.value = "pdf";
       document.querySelector<HTMLButtonElement>("#export-confirm")!.click();
       await flush();
@@ -467,7 +427,7 @@ describe("AppShell — DOM wiring", () => {
     const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      document.querySelector<HTMLButtonElement>("[data-action='exportDiagram']")!.click();
+      menu.choose("exportDiagram");
       document.querySelector<HTMLButtonElement>("#export-confirm")!.click();
       await flush();
       expect(store.getReport().items).toEqual(expect.arrayContaining([
@@ -626,36 +586,32 @@ cell tRegular Regular {};
     expect(store.isDirty()).toBe(false);
   });
 
-  it("toggle-grid button flips the #grid layer visibility", () => {
+  it("the grid item flips the #grid layer visibility", () => {
     mountShell();
     const grid = () => document.querySelector<SVGGElement>("#grid")!;
     expect(grid().style.display).toBe("none");
-    document.querySelector<HTMLButtonElement>("[data-action='toggleGrid']")!.click();
+    menu.choose("toggleGrid");
     expect(grid().style.display).toBe("");
   });
 
-  it("display bar: signature names default on and the checkbox follows the filter state", () => {
+  it("display menu: signature names default on and the ✓ follows the filter state", () => {
     const { store } = mountShell();
-    const sig = document.querySelector<HTMLInputElement>("#filter-signature")!;
-    const color = document.querySelector<HTMLInputElement>("#filter-color")!;
-    expect(sig.checked).toBe(true);
-    expect(color.checked).toBe(false);
+    expect(menu.isChecked("signatureNames")).toBe(true);
+    expect(menu.isChecked("colorByRegion")).toBe(false);
     expect(document.querySelectorAll(".signature-label").length).toBeGreaterThan(0);
 
-    sig.checked = false;
-    sig.dispatchEvent(new Event("change", { bubbles: true }));
+    menu.choose("signatureNames");
     expect(store.view.filters.showSignatureNames).toBe(false);
     expect(document.querySelectorAll(".signature-label").length).toBe(0);
 
-    color.checked = true;
-    color.dispatchEvent(new Event("change", { bubbles: true }));
+    menu.choose("colorByRegion");
     expect(store.view.filters.colorByRegion).toBe(true);
     expect(store.view.toCanvasView(store.getDocument().regions).regionColors).not.toBeNull();
 
-    // 状態を外から変えたとき（例: 別経路）チェックボックスが追従する。
+    // 状態を外から変えたとき（例: 別経路）メニューの ✓ が追従する。
     store.setView(store.view.withFilters(store.view.filters.withShowSignatureNames(true).withColorByRegion(false)));
-    expect(sig.checked).toBe(true);
-    expect(color.checked).toBe(false);
+    expect(menu.isChecked("signatureNames")).toBe(true);
+    expect(menu.isChecked("colorByRegion")).toBe(false);
   });
 
   it("region filter: unchecking a region hides its cells; opening another file restores them", () => {
@@ -684,44 +640,40 @@ cell tRegular Regular {};
     mountShell(undefined, model);
     const legend = document.querySelector<HTMLElement>("#region-legend")!;
     expect(legend.hidden).toBe(true);
-    const color = document.querySelector<HTMLInputElement>("#filter-color")!;
-    color.checked = true;
-    color.dispatchEvent(new Event("change", { bubbles: true }));
+    menu.choose("colorByRegion");
     expect(legend.hidden).toBe(false);
     expect(legend.textContent).toContain("::N::A");
   });
 
-  it("align buttons: enabled only for a multi-selection that would move, and align to the first selected", () => {
+  it("align items: enabled only for a multi-selection that would move, and align to the first selected", () => {
     const { store } = mountShell();
-    const btn = (a: string) => document.querySelector<HTMLButtonElement>(`[data-action='${a}']`)!;
-    expect(btn("alignLeft").disabled).toBe(true);
+    expect(menu.isDisabled("alignLeft")).toBe(true);
 
     store.setSelection(SelectionState.empty().withCellAdded(asCellId("cSensor1")).withCellAdded(asCellId("cLogger1")));
-    expect(btn("alignLeft").disabled).toBe(false);
-    expect(btn("alignTop").disabled).toBe(true); // 3セルとも y が同じ
+    expect(menu.isDisabled("alignLeft")).toBe(false);
+    expect(menu.isDisabled("alignTop")).toBe(true); // 3セルとも y が同じ
 
-    btn("alignLeft").click();
+    menu.choose("alignLeft");
     const x = (id: string) => store.getDocument().getCell(asCellId(id))!.x;
     expect(x("cLogger1")).toBe(x("cSensor1"));
-    expect(btn("alignLeft").disabled).toBe(true); // そろったので無効に戻る
+    expect(menu.isDisabled("alignLeft")).toBe(true); // そろったので無効に戻る
     store.undo();
     expect(x("cLogger1")).not.toBe(x("cSensor1"));
   });
 
-  it("display bar: cell-name emphasis toggles the label style and hides celltype names", () => {
+  it("display menu: cell-name emphasis toggles the label style and hides celltype names", () => {
     const { store } = mountShell();
-    const box = document.querySelector<HTMLInputElement>("#filter-emphasize")!;
-    expect(box.checked).toBe(false);
+    expect(menu.isChecked("emphasizeCellName")).toBe(false);
     expect(document.querySelectorAll(".celltype-label").length).toBeGreaterThan(0);
 
-    box.checked = true;
-    box.dispatchEvent(new Event("change", { bubbles: true }));
+    menu.choose("emphasizeCellName");
+    expect(menu.isChecked("emphasizeCellName")).toBe(true);
     expect(store.view.filters.emphasizeCellName).toBe(true);
     expect(document.querySelectorAll(".celltype-label").length).toBe(0);
     expect(document.querySelectorAll(".cell-label.emphasized").length).toBeGreaterThan(0);
 
     store.setView(store.view.withFilters(store.view.filters.withEmphasizeCellName(false)));
-    expect(box.checked).toBe(false);
+    expect(menu.isChecked("emphasizeCellName")).toBe(false);
     expect(document.querySelectorAll(".celltype-label").length).toBeGreaterThan(0);
   });
 
@@ -778,21 +730,20 @@ cell tRegular Regular {};
     expect(text()).toBe("選択");
   });
 
-  it("undo button reverts a committed edit and updates its disabled state", () => {
+  it("the undo item reverts a committed edit and updates its disabled state", () => {
     const { store } = mountShell();
     const controller = asCellId("cController1");
     const x0 = store.getDocument().getCell(controller)!.x;
 
-    const undoBtn = document.querySelector<HTMLButtonElement>("[data-action='undo']")!;
-    expect(undoBtn.disabled).toBe(true);
+    expect(menu.isDisabled("undo")).toBe(true);
 
     store.dispatch(new MoveCellsCommand([controller], 5, 0));
-    expect(undoBtn.disabled).toBe(false);
+    expect(menu.isDisabled("undo")).toBe(false);
     expect(store.getDocument().getCell(controller)!.x).toBe(x0 + 5);
 
-    undoBtn.click();
+    menu.choose("undo");
     expect(store.getDocument().getCell(controller)!.x).toBe(x0);
-    expect(undoBtn.disabled).toBe(true);
+    expect(menu.isDisabled("undo")).toBe(true);
   });
 
   it("palette mode buttons toggle select/newCell exclusively", () => {
@@ -1135,14 +1086,13 @@ cell tRegular Regular {};
       const input = document.querySelector<HTMLInputElement>("#search-input")!;
       input.value = "c";
       input.dispatchEvent(new Event("input"));
-      const next = document.querySelector<HTMLButtonElement>("[data-action='searchNext']")!;
-      next.click();
+      menu.choose("searchNext");
       const first = store.selection;
-      next.click();
+      menu.choose("searchNext");
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       input.value = "c";
       input.dispatchEvent(new Event("input"));
-      next.click();
+      menu.choose("searchNext");
       expect([...store.selection.cellIds]).toEqual([...first.cellIds]);
     });
 
@@ -1252,18 +1202,20 @@ cell tRegular Regular {};
       expect(store.view.panCenter).toEqual({ x: cell.x + cell.width / 2, y: cell.y + cell.height / 2 });
     });
 
-    it("searchNext/searchPrev toolbar buttons cycle through hits", () => {
+    it("the next/previous items cycle through hits", () => {
       const { store } = mountShell();
       const input = document.querySelector<HTMLInputElement>("#search-input")!;
       input.value = "c"; // matches all three sample cells by name prefix
       input.dispatchEvent(new Event("input"));
 
-      document.querySelector<HTMLButtonElement>("[data-action='searchNext']")!.click();
+      menu.choose("searchNext");
       const firstSelection = new Set(store.selection.cellIds);
-      document.querySelector<HTMLButtonElement>("[data-action='searchNext']")!.click();
+      menu.choose("searchNext");
       const secondSelection = new Set(store.selection.cellIds);
 
       expect(firstSelection).not.toEqual(secondSelection);
+      menu.choose("searchPrev");
+      expect(new Set(store.selection.cellIds)).toEqual(firstSelection);
     });
 
     it("jumping to a hit in a hidden region reveals it (and its ancestors) — 7.4.2 / 6B.8", () => {
@@ -1283,7 +1235,7 @@ cell tRegular Regular {};
       const input = document.querySelector<HTMLInputElement>("#search-input")!;
       input.value = "c2";
       input.dispatchEvent(new Event("input"));
-      document.querySelector<HTMLButtonElement>("[data-action='searchNext']")!.click();
+      menu.choose("searchNext");
 
       expect(store.view.filters.hiddenRegions.has(asRegionId("::N::A"))).toBe(false);
       expect(store.view.filters.hiddenRegions.has(asRegionId("::N::B"))).toBe(true); // 無関係なものは触らない
@@ -1303,7 +1255,7 @@ cell tRegular Regular {};
       const input = document.querySelector<HTMLInputElement>("#search-input")!;
       input.value = "cLogger1";
       input.dispatchEvent(new Event("input"));
-      document.querySelector<HTMLButtonElement>("[data-action='searchNext']")!.click();
+      menu.choose("searchNext");
       expect(store.view.filters).toBe(before);
     });
 
@@ -1328,9 +1280,9 @@ cell tRegular Regular {};
       // 非表示切り替えのみを検証する（自動非表示の幾何自体はview-state/navigator.test.tsで検証済み）。
       const nav = document.querySelector<HTMLElement>("#navigator")!;
       const before = nav.hidden;
-      document.querySelector<HTMLButtonElement>("[data-action='toggleNavigator']")!.click();
+      menu.choose("toggleNavigator");
       expect(nav.hidden).toBe(!before);
-      document.querySelector<HTMLButtonElement>("[data-action='toggleNavigator']")!.click();
+      menu.choose("toggleNavigator");
       expect(nav.hidden).toBe(before);
     });
 
@@ -1352,7 +1304,7 @@ cell tRegular Regular {};
       Object.defineProperty(scroll, "clientHeight", { value: 100000, configurable: true });
       store.setView(store.view.panTo({ x: 100, y: 100 }));
       const nav = document.querySelector<HTMLElement>("#navigator")!;
-      const toggle = () => document.querySelector<HTMLButtonElement>("[data-action='toggleNavigator']")!.click();
+      const toggle = () => menu.choose("toggleNavigator");
       expect(nav.hidden).toBe(true);
 
       toggle(); // 自動非表示の最中でも、利用者が見せられる
@@ -1391,17 +1343,17 @@ cell tRegular Regular {};
   });
 
   describe("Generate (第9章9.5節)", () => {
-    it("the generate/copy buttons are disabled until a file has been loaded", () => {
+    it("the generate/copy items are disabled until a file has been loaded", () => {
       mountShell();
-      expect(document.querySelector<HTMLButtonElement>("[data-action='generate']")!.disabled).toBe(true);
-      expect(document.querySelector<HTMLButtonElement>("[data-action='copyTecsgenCommand']")!.disabled).toBe(true);
+      expect(menu.isDisabled("generate")).toBe(true);
+      expect(menu.isDisabled("copyTecsgenCommand")).toBe(true);
     });
 
     it("clicking Generate does nothing when no file is loaded (no path to run tecsgen against)", () => {
       const tecsgen = fakeTecsgen();
       mountShell(fakeClipboard(), loadDoc(), noopGateway, tecsgen.gateway);
 
-      document.querySelector<HTMLButtonElement>("[data-action='generate']")!.click();
+      menu.choose("generate");
 
       expect(tecsgen.calls).toEqual([]);
     });
@@ -1411,10 +1363,9 @@ cell tRegular Regular {};
       const { store } = mountShell(fakeClipboard(), loadDoc(), noopGateway, tecsgen.gateway);
       store.loadDocument(loadDoc(), "C:/proj/main.cde", [], ["C:/proj/celltypes.cdl"]);
 
-      const generateBtn = document.querySelector<HTMLButtonElement>("[data-action='generate']")!;
-      expect(generateBtn.disabled).toBe(false);
+      expect(menu.isDisabled("generate")).toBe(false);
 
-      generateBtn.click();
+      menu.choose("generate");
       await Promise.resolve();
       await Promise.resolve();
 
@@ -1432,7 +1383,7 @@ cell tRegular Regular {};
       store.dispatch(new MoveCellsCommand([asCellId("cController1")], 1, 0));
       expect(store.isDirty()).toBe(true);
 
-      document.querySelector<HTMLButtonElement>("[data-action='generate']")!.click();
+      menu.choose("generate");
       await flush();
 
       expect(saveCalls).toHaveLength(1);
@@ -1445,7 +1396,7 @@ cell tRegular Regular {};
       const { store } = mountShell(fakeClipboard(), loadDoc(), noopGateway, tecsgen.gateway);
       store.loadDocument(loadDoc(), "C:/proj/main.cde", [], []);
 
-      document.querySelector<HTMLButtonElement>("[data-action='generate']")!.click();
+      menu.choose("generate");
       await flush();
 
       expect(store.getReport().errorCount).toBe(1);
@@ -1460,7 +1411,7 @@ cell tRegular Regular {};
       const { store } = mountShell(clipboard, loadDoc());
       store.loadDocument(loadDoc(), "C:/proj/main.cde", [], ["C:/proj/celltypes.cdl"]);
 
-      document.querySelector<HTMLButtonElement>("[data-action='copyTecsgenCommand']")!.click();
+      menu.choose("copyTecsgenCommand");
       await flush();
 
       const text = await clipboard.readText();
@@ -1478,10 +1429,7 @@ cell tRegular Regular {};
       const before = store.getDocument();
       const history = store.history;
       const dirty = store.isDirty();
-      const selector = document.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")!;
-      selector.value = copyShell;
-      selector.dispatchEvent(new Event("change", { bubbles: true }));
-      document.querySelector<HTMLButtonElement>("[data-action=copyTecsgenCommand]")!.click();
+      menu.choose(`copyTecsgenCommand:${copyShell}`);
       await flush();
       expect(commandLine).toHaveBeenCalledOnce();
       expect(commandLine.mock.calls[0]![1]).toBe(copyShell);
@@ -1493,30 +1441,30 @@ cell tRegular Regular {};
       expect(store.isDirty()).toBe(dirty);
     });
 
-    it("defaults command copy to PowerShell 7 when an older shell has no selector", async () => {
+    it("defaults command copy to PowerShell 7 when no shell is named", async () => {
       const commandLine = vi.fn(async (_args: readonly string[], shell: string) => shell);
       const tecsgen = { ...fakeTecsgen().gateway, commandLine } as unknown as TecsgenGateway;
       const { store, clipboard } = mountShell(fakeClipboard(), loadDoc(), noopGateway, tecsgen);
       store.loadDocument(loadDoc(), "C:/proj/main.cde");
-      document.querySelector("#tecsgen-copy-shell")!.remove();
-      document.querySelector<HTMLButtonElement>("[data-action=copyTecsgenCommand]")!.click();
+      menu.choose("copyTecsgenCommand");
       await flush();
       expect(await clipboard.readText()).toBe("powershell7");
       expect(commandLine.mock.calls[0]![1]).toBe("powershell7");
     });
-    it("does not copy an obsolete shell format after the selection changes during formatting", async () => {
-      let resolve!: (value: string) => void;
-      const commandLine = vi.fn(() => new Promise<string>((done) => { resolve = done; }));
+    it("does not copy an obsolete shell format when another shell is chosen during formatting", async () => {
+      const resolve: Array<(value: string) => void> = [];
+      const commandLine = vi.fn(() => new Promise<string>((done) => { resolve.push(done); }));
       const tecsgen = { ...fakeTecsgen().gateway, commandLine } as unknown as TecsgenGateway;
       const { store, clipboard } = mountShell(fakeClipboard(), loadDoc(), noopGateway, tecsgen);
       store.loadDocument(loadDoc(), "C:/proj/main.cde");
-      document.querySelector<HTMLButtonElement>("[data-action=copyTecsgenCommand]")!.click();
+      menu.choose("copyTecsgenCommand");
       await flush();
-      const selector = document.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")!;
-      selector.value = "cmd"; selector.dispatchEvent(new Event("change", { bubbles: true }));
-      resolve("obsolete PowerShell format"); await flush();
-      expect(await clipboard.readText()).not.toBe("obsolete PowerShell format");
-      expect(document.querySelector("#status-message")!.textContent).toBe("");
+      menu.choose("copyTecsgenCommand:cmd");
+      await flush();
+      resolve[1]!("cmd format"); await flush();
+      resolve[0]!("obsolete PowerShell format"); await flush();
+      expect(await clipboard.readText()).toBe("cmd format");
+      expect(document.querySelector("#status-message")!.textContent).toBe("tecsgen コマンドをコピーしました（コマンドプロンプト 用）");
     });
   });
 
@@ -1542,11 +1490,11 @@ cell tRegular Regular {};
       expect(slider.value).not.toBe("100");
     });
 
-    it("resetting zoom via the Reset Rate button snaps the slider back to 100", () => {
+    it("resetting zoom via the menu snaps the slider back to 100", () => {
       mountShell();
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true }));
 
-      document.querySelector<HTMLButtonElement>("[data-action='zoomReset']")!.click();
+      menu.choose("zoomReset");
 
       const slider = document.querySelector<HTMLInputElement>("#zoom-slider")!;
       expect(slider.value).toBe("100");
@@ -1604,7 +1552,7 @@ cell tRegular Regular {};
     }
 
     async function openFileFromBrowser(): Promise<void> {
-      document.querySelector<HTMLButtonElement>("[data-action='openFolder']")!.click();
+      document.querySelector<HTMLButtonElement>("[data-action='chooseFolder']")!.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
       document
         .querySelector<HTMLElement>('[data-path="/root/other.cde"]')!
@@ -1654,21 +1602,20 @@ cell tRegular Regular {};
       { text: "cell tController mainCell { cLog = refCell.eLog; };", fileName: "main.cdl", editable: true },
     ]).document;
     const { store } = mountShell(undefined, model);
-    const button = document.querySelector<HTMLButtonElement>('[data-action="deleteCells"]')!;
     const status = document.querySelector("#status-selection")!;
-    expect(button.disabled).toBe(true);
+    expect(menu.isDisabled("deleteCells")).toBe(true);
     expect(status.textContent).toBe("");
 
     store.setSelection(SelectionState.ofCells([asCellId("refCell")]));
     expect(status.textContent).toBe("ref.cdl（編集可）");
     store.setSelection(SelectionState.ofCells([asCellId("protectedCell")]));
     expect(status.textContent).toBe("readonly.cdl（閲覧専用・削除対象なし）");
-    expect(button.disabled).toBe(true);
+    expect(menu.isDisabled("deleteCells")).toBe(true);
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true }));
     expect(status.textContent).toBe("選択 3 件（削除対象 2 件、対象外 1 件）");
     expect(model.joinCount).toBe(1);
-    button.click();
+    menu.choose("deleteCells");
     expect(store.getDocument().cellValues().map((cell) => cell.id)).toEqual(["protectedCell"]);
     expect(store.getDocument().joinCount).toBe(0);
     store.undo();
@@ -1678,12 +1625,12 @@ cell tRegular Regular {};
     expect(store.getDocument().cellCount).toBe(1);
   });
 
-  describe("clear button — new document (第7C章7.7.3節)", () => {
+  describe("clear — new document (第7C章7.7.3節)", () => {
     it("clears the editable document without confirming when there are no unsaved changes", () => {
       const { store } = mountShell();
       store.loadDocument(loadDoc(), "/root/main.cde", [], ["/root/celltypes.cdl"]);
 
-      document.querySelector<HTMLButtonElement>("[data-action='clear']")!.click();
+      menu.choose("clear");
 
       expect(store.filePath).toBeNull();
       expect(store.isDirty()).toBe(false);
@@ -1693,7 +1640,7 @@ cell tRegular Regular {};
       const { store } = mountShell();
       store.loadDocument(loadDoc(), "/root/main.cde", [], ["/root/celltypes.cdl"]);
 
-      document.querySelector<HTMLButtonElement>("[data-action='clear']")!.click();
+      menu.choose("clear");
 
       expect(store.getReferenceFilePaths()).toEqual(["/root/celltypes.cdl"]);
     });
@@ -1706,7 +1653,7 @@ cell tRegular Regular {};
       store.dispatch(new MoveCellsCommand([asCellId("cController1")], 5, 0));
       expect(store.isDirty()).toBe(true);
 
-      document.querySelector<HTMLButtonElement>("[data-action='clear']")!.click();
+      menu.choose("clear");
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(confirmDiscardChanges).toHaveBeenCalled();
@@ -1720,7 +1667,7 @@ cell tRegular Regular {};
       store.loadDocument(store.getDocument(), "/root/main.cde");
       store.dispatch(new MoveCellsCommand([asCellId("cController1")], 5, 0));
 
-      document.querySelector<HTMLButtonElement>("[data-action='clear']")!.click();
+      menu.choose("clear");
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(confirmDiscardChanges).toHaveBeenCalled();
@@ -1743,7 +1690,7 @@ cell tRegular Regular {};
     }
 
     async function chooseRootAndCtrlClick(path: string): Promise<void> {
-      document.querySelector<HTMLButtonElement>("[data-action='openFolder']")!.click();
+      document.querySelector<HTMLButtonElement>("[data-action='chooseFolder']")!.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
       document
         .querySelector<HTMLElement>(`[data-path="${path}"]`)!
@@ -1820,7 +1767,7 @@ cell tRegular Regular {};
       } as unknown as FileGateway;
       const { store } = mountShell(fakeClipboard(), loadDoc(), gateway);
 
-      document.querySelector<HTMLButtonElement>("[data-action='openFolder']")!.click();
+      document.querySelector<HTMLButtonElement>("[data-action='chooseFolder']")!.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
       document
         .querySelector<HTMLElement>('[data-path="/root/build.tecsgen-opts"]')!
@@ -1842,9 +1789,9 @@ describe("AppShell — version dialog (3.8)", () => {
   });
   const runtime = { electron: "44.2.0", chrome: "140.0.1", node: "22.10.0", platform: "win32" };
   const dialog = (): HTMLDialogElement => document.querySelector<HTMLDialogElement>("#about-dialog")!;
-  const open = (): void => document.querySelector<HTMLButtonElement>("[data-action='about']")!.click();
+  const open = (): void => menu.choose("about");
 
-  it("opens from the toolbar button and lists the app version, build, format and runtime", () => {
+  it("opens from the menu and lists the app version, build, format and runtime", () => {
     mountShell(undefined, undefined, undefined, undefined, undefined, runtime);
     open();
     expect(dialog().open).toBe(true);

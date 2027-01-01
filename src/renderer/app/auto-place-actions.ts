@@ -13,7 +13,7 @@ function scopeCellIds(store: AppStore, scope: AutoPlaceScope): CellId[] {
   return scope === "all" ? store.getDocument().cellValues().map((cell) => cell.id) : [...store.selection.cellIds];
 }
 
-/** 編集できる対象のセルが1つ以上あるか（ツールバーのボタンの有効・無効に使う）。 */
+/** 編集できる対象のセルが1つ以上あるか（メニューの項目の有効・無効に使う）。 */
 export function canAutoPlace(store: AppStore, scope: AutoPlaceScope): boolean {
   return planAutoPlacement(store.getDocument(), scopeCellIds(store, scope)).targetIds.length > 0;
 }

@@ -132,7 +132,7 @@ export class AppStore {
   private logWriteWarning: Diagnostic | undefined;
   /** 自動配置し直したときに収まらなかったセルの警告（外部仕様7.3.x）。別のファイルを読み込むと消える。 */
   private autoLayoutDiagnostics: readonly Diagnostic[] = [];
-  /** 第9章9.5節: 二重起動防止（実行中はツールバーのGenerateボタンを無効化する）。 */
+  /** 第9章9.5節: 二重起動防止（実行中は「tecsgen を実行」を無効にする）。 */
   private generating = false;
   /** 第6C章6C.3節: 結合強調モード（監査#46）。 */
   private connectionFocusEnabled = false;
@@ -608,7 +608,7 @@ export class AppStore {
     this.notify();
   }
 
-  /** 第9章9.5節: Generate実行の開始／終了。ツールバーの二重起動防止に使う。 */
+  /** 第9章9.5節: Generate実行の開始／終了。二重起動防止に使う。 */
   setGenerating(generating: boolean): void {
     if (generating === this.generating) return;
     this.generating = generating;

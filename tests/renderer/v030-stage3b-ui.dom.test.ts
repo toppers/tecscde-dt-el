@@ -21,14 +21,13 @@ describe("V0.3.0 Stage 3B — 2-1 & 2-9: panel-visibility menu removed", () => {
   });
 });
 
-describe("V0.3.0 Stage 3B — 2-8: mode switcher in toolbar", () => {
-  it("provides #toolbar-mode select and newCell buttons directly in index.html toolbar", () => {
+// 外部仕様3.9.4: メニューで代替できない部品だけを、ツールバーに残す。編集モードは「編集 > 編集モード」で切り替える。
+describe("V0.8.0 — minimal toolbar", () => {
+  it("keeps only the zoom slider, the region filter and the search box", () => {
     const html = readFileSync(resolve(__dirname, "../../src/renderer/index.html"), "utf-8");
     const parsed = new DOMParser().parseFromString(html, "text/html");
-    const selectBtn = parsed.querySelector("#toolbar #toolbar-mode button[data-mode='select']");
-    const newCellBtn = parsed.querySelector("#toolbar #toolbar-mode button[data-mode='newCell']");
-    expect(selectBtn?.textContent).toBe("選択");
-    expect(newCellBtn?.textContent).toBe("セル新規作成");
+    expect(Array.from(parsed.querySelectorAll("#toolbar :is(button, input, select, summary, a, [tabindex])"), (element) => element.id))
+      .toEqual(["zoom-slider", "region-filter-toggle", "search-input"]);
   });
 });
 

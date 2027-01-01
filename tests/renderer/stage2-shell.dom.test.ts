@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AppShell } from "../../src/renderer/app/shell";
+import { FakeMenu } from "./fake-menu";
 import { AppStore } from "../../src/renderer/app/store";
 import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
 import { MoveCellsCommand } from "../../src/renderer/commands/cell-commands";
@@ -14,6 +15,7 @@ const source = "signature sMain { void f(void); }; celltype tMain { entry sMain 
 const makeDoc = () => CdlDocumentLoader.loadSingle(source, "/project/main.cdl").document;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 let shell: AppShell | undefined;
+let menu: FakeMenu;
 function mount() {
   const html = readFileSync(resolve(__dirname, "../../src/renderer/index.html"), "utf8");
   document.body.innerHTML = html.split("<body>")[1]!.split("</body>")[0]!.replace(/<script[\s\S]*?<\/script>/g, "");
@@ -26,12 +28,13 @@ function mount() {
     save: vi.fn(async (_path: string, _content: string) => {}), saveAs: vi.fn(async () => null),
     saveSession: vi.fn(async () => {}), resolveImports: vi.fn(async () => []),
   };
-  shell = new AppShell({ root: document, store, gateway: gateway as unknown as FileGateway,
+  menu = new FakeMenu();
+  shell = new AppShell({ root: document, store, menu: menu.gateway, gateway: gateway as unknown as FileGateway,
     tecsgen: {} as never, clipboard: { writeText: vi.fn(), readText: vi.fn() } as never, win: window });
   shell.start();
   return { shell, store, gateway };
 }
-function action(name: string) { document.querySelector<HTMLButtonElement>(`[data-action=${name}]`)!.click(); }
+const action = (name: string) => menu.choose(name);
 function close(id: string) { document.querySelector<HTMLButtonElement>(`#${id} [data-modeless-close]`)!.click(); }
 beforeEach(() => {
   vi.spyOn(HTMLDialogElement.prototype, "show").mockImplementation(function (this: HTMLDialogElement) { this.open = true; });
@@ -46,9 +49,7 @@ describe("stage2 shell migration", () => {
   it("opens two reusable modeless views without invoking folder selection or changing the document", () => {
     const { store, gateway } = mount(); const documentBefore = store.getDocument(); const history = store.history;
     expect(document.querySelector("#display-bar")).toBeNull();
-    for (const id of ["region-filter", "filter-color", "filter-signature", "filter-emphasize"]) {
-      expect(document.querySelector(`#${id}`)!.closest("#toolbar")).not.toBeNull();
-    }
+    expect(document.querySelector("#region-filter")!.closest("#toolbar")).not.toBeNull();
     expect(document.querySelector("#main > #palette, #main > #file-browser")).toBeNull();
     action("openFileBrowser"); action("openCelltypes"); action("openFileBrowser");
     expect(document.querySelectorAll(".modeless-dialog[open]")).toHaveLength(2);
@@ -59,7 +60,7 @@ describe("stage2 shell migration", () => {
     expect(store.getDocument()).toBe(documentBefore); expect(store.history).toBe(history); expect(store.isDirty()).toBe(false);
   });
   it("keeps the browser tree expanded across repeated closing and reopening", async () => {
-    const { gateway } = mount(); action("openFileBrowser"); action("chooseFolder"); await tick();
+    const { gateway } = mount(); action("openFileBrowser"); document.querySelector<HTMLButtonElement>("[data-action=chooseFolder]")!.click(); await tick();
     document.querySelector<HTMLElement>('[data-path="/project/sub"]')!.click(); await tick();
     const browser = document.querySelector("#file-browser");
     close("file-browser-dialog"); action("openFileBrowser");
@@ -93,8 +94,7 @@ describe("stage2 shell migration", () => {
   it("keeps filters and mode as view state while reflecting the same dirty value in title and status", () => {
     const { store } = mount(); store.loadDocument(makeDoc(), "/project/main.cdl");
     const documentBefore = store.getDocument(); const history = store.history; const selection = store.selection;
-    const color = document.querySelector<HTMLInputElement>("#filter-color")!;
-    color.checked = true; color.dispatchEvent(new Event("change"));
+    action("colorByRegion");
     store.setMode("newCell"); store.setEnvironmentDiagnostics([]);
     expect(store.view.filters.colorByRegion).toBe(true);
     expect(store.getDocument()).toBe(documentBefore); expect(store.history).toBe(history); expect(store.selection).toBe(selection);

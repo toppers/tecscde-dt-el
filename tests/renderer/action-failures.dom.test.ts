@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AppShell } from "../../src/renderer/app/shell";
+import { FakeMenu } from "./fake-menu";
 import { AppStore } from "../../src/renderer/app/store";
 import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
 import { applyOpenResult, loadOptionsFile, save } from "../../src/renderer/app/file-actions";
@@ -20,6 +21,7 @@ const tool = {} as TecsgenGateway;
 const codes = (store: AppStore): string[] => store.getReport().items.map((item) => item.code);
 
 let shell: AppShell | undefined;
+let menu: FakeMenu;
 afterEach(() => { shell?.dispose(); shell = undefined; document.head.replaceChildren(); document.body.replaceChildren(); vi.restoreAllMocks(); });
 
 function mountShell(saveImpl: () => Promise<unknown>) {
@@ -28,16 +30,17 @@ function mountShell(saveImpl: () => Promise<unknown>) {
   const store = new AppStore(CdlDocumentLoader.loadSingle("signature sMain { void f(void); };\ncelltype tMain { entry sMain e; };\ncell tMain Main {};\n", "main.cdl").document);
   store.loadDocument(store.getDocument(), "/proj/main.cdl", [], [], new Map(), [], undefined);
   const gateway = { onRestoreFileBrowserRoot: vi.fn(), save: vi.fn(saveImpl), saveSession: vi.fn(async () => {}) } as unknown as FileGateway;
-  shell = new AppShell({ root: document, store, win: window, gateway, tecsgen: {} as never, clipboard: {} as never });
+  menu = new FakeMenu();
+  shell = new AppShell({ root: document, store, win: window, gateway, menu: menu.gateway, tecsgen: {} as never, clipboard: {} as never });
   shell.start();
   return { store, gateway };
 }
 
 describe("失敗を診断一覧へ出す（4-1・2-10）", () => {
-  it("shows a failed save from the toolbar as E-SAVE-FAILED with the reason", async () => {
+  it("shows a failed save from the menu as E-SAVE-FAILED with the reason", async () => {
     const { store } = mountShell(async () => { throw new Error("disk full"); });
     store.dispatch(new MoveCellsCommand([asCellId("Main")], 5, 0));
-    document.querySelector<HTMLButtonElement>("[data-action=save]")!.click();
+    menu.choose("save");
     await new Promise((done) => setTimeout(done, 0));
     const item = store.getReport().items.find((entry) => entry.code === "E-SAVE-FAILED");
     expect(item?.severity).toBe("error");

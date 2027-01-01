@@ -1,3 +1,4 @@
+// V0.7.0 までの確認用の記録。V0.8.0 でツールバーのボタンをなくしたので、今の版では動かない。
 // Standalone real-Electron smoke test. All user data, settings, fixtures and app
 // logs live in one temporary directory; no production code is instrumented.
 import { spawn } from "node:child_process";

@@ -14,6 +14,7 @@ import { DisplayFilters } from "../../src/renderer/view-state/display-filters";
 import { ViewState } from "../../src/renderer/view-state/view-state";
 import { AppStore } from "../../src/renderer/app/store";
 import { AppShell } from "../../src/renderer/app/shell";
+import { FakeMenu } from "./fake-menu";
 import type { FileGateway } from "../../src/renderer/gateways/file-gateway";
 import type { ClipboardGateway } from "../../src/renderer/gateways/clipboard-gateway";
 import type { TecsgenGateway } from "../../src/renderer/gateways/tecsgen-gateway";
@@ -54,7 +55,7 @@ function makeDoc(): TecscdeDocument {
   });
 }
 
-describe("V0.3.1 Stage 2: display toggles rendering and toolbar persistence", () => {
+describe("V0.3.1 Stage 2: display toggles rendering and persistence", () => {
   it("CellRenderer applies showCelltypeName, cellNameDisplay, showStatusSymbols, namespaceDisplay, and emphasizeCellName coexistence", () => {
     const doc = makeDoc();
     const cell = doc.cellValues()[0]!;
@@ -158,7 +159,8 @@ describe("V0.3.1 Stage 2: display toggles rendering and toolbar persistence", ()
     const clipboard = { writeText: vi.fn(), readText: vi.fn() } as unknown as ClipboardGateway;
     const tecsgen = {} as unknown as TecsgenGateway;
 
-    const shell = new AppShell({ root: document, store, gateway, clipboard, tecsgen, settings, win: window });
+    const menu = new FakeMenu();
+    const shell = new AppShell({ root: document, store, gateway, clipboard, tecsgen, settings, menu: menu.gateway, win: window });
     shell.start();
     // Wait for async getToolSettings restoration
     await new Promise((r) => setTimeout(r, 0));
@@ -170,21 +172,16 @@ describe("V0.3.1 Stage 2: display toggles rendering and toolbar persistence", ()
     expect(store.view.filters.namespaceDisplay).toBe("dot");
     expect(document.querySelector<HTMLElement>("#status-legend")!.hidden).toBe(true);
 
-    const emphasize = document.querySelector<HTMLInputElement>("#filter-emphasize")!;
-    expect(emphasize.disabled).toBe(false);
+    expect(menu.isDisabled("emphasizeCellName")).toBe(false);
 
     // Switch cellNameDisplay to "hide" -> emphasize becomes disabled and setting is persisted
-    const cellNameSelect = document.querySelector<HTMLSelectElement>("#filter-cell-name")!;
-    cellNameSelect.value = "hide";
-    cellNameSelect.dispatchEvent(new Event("change"));
+    menu.choose("cellName:hide");
     expect(store.view.filters.cellNameDisplay).toBe("hide");
-    expect(emphasize.disabled).toBe(true);
+    expect(menu.isDisabled("emphasizeCellName")).toBe(true);
     expect(savedPatches).toContainEqual({ cellNameDisplay: "hide" });
 
     // Toggle status symbols back on -> #status-legend becomes visible and setting is persisted
-    const symbolsCheckbox = document.querySelector<HTMLInputElement>("#filter-status-symbols")!;
-    symbolsCheckbox.checked = true;
-    symbolsCheckbox.dispatchEvent(new Event("change"));
+    menu.choose("statusSymbols");
     expect(store.view.filters.showStatusSymbols).toBe(true);
     expect(document.querySelector<HTMLElement>("#status-legend")!.hidden).toBe(false);
     expect(savedPatches).toContainEqual({ showStatusSymbols: true });

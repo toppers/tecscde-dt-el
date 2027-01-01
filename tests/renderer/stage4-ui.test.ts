@@ -14,6 +14,7 @@ import type { ClipboardGateway } from "../../src/renderer/gateways/clipboard-gat
 import type { TecsgenGateway } from "../../src/renderer/gateways/tecsgen-gateway";
 import { AppStore } from "../../src/renderer/app/store";
 import { AppShell } from "../../src/renderer/app/shell";
+import { FakeMenu } from "./fake-menu";
 import { SelectionState } from "../../src/renderer/render/view";
 import { W_CODES } from "../../src/renderer/cdl/messages";
 import { PropertyPanelView } from "../../src/renderer/app/property-panel";
@@ -72,7 +73,6 @@ const fakeTecsgen = {
 
 const BODY_HTML = `
   <div id="app">
-    <select id="paper-select"></select>
     <details id="panel-visibility">
         <summary>表示</summary>
         <div id="panel-visibility-options">
@@ -84,32 +84,11 @@ const BODY_HTML = `
         </div>
       </details>
     <div id="toolbar">
-      <button data-action="undo" type="button">元に戻す</button>
-      <button data-action="redo" type="button">やり直し</button>
-      <button data-action="alignTop" type="button">上端をそろえる</button>
-      <button data-action="alignLeft" type="button">左端をそろえる</button>
-      <button data-action="moveActiveToTop" type="button">アクティブを最上段へ</button>
-      <button data-action="zoomReset" type="button">Reset Rate</button>
       <input id="zoom-slider" type="range" min="5" max="200" step="1" value="100" />
-      <button data-action="toggleGrid" type="button">グリッド</button>
-      <button data-action="toggleNavigator" type="button">ナビゲータ</button>
-      <button data-action="generate" type="button">実行</button>
-      <button data-action="copyTecsgenCommand" type="button">コマンドをコピー</button>
-      <select id="tecsgen-copy-shell"><option value="powershell7">P7</option></select>
-      <div id="display-controls">
-        <div id="region-filter"><button id="region-filter-toggle" type="button"></button><div id="region-filter-popover" hidden></div></div>
-        <button data-action="toggleRegionOutlineMode" id="toggle-region-outline" type="button" aria-pressed="false">リージョン矩形</button>
-        <label><input type="checkbox" id="filter-color" /> 色分け</label>
-        <label><input type="checkbox" id="filter-signature" /> シグニチャ名</label>
-        <label><input type="checkbox" id="filter-emphasize" /> セル名強調</label>
-        <label><input type="checkbox" id="filter-active-only" /> アクティブのみ</label>
-        <button data-action="toggleConnectionFocus" id="toggle-connection-focus" type="button" aria-pressed="false">結合強調</button>
-      </div>
+      <div id="region-filter"><button id="region-filter-toggle" type="button"></button><div id="region-filter-popover" hidden></div></div>
       <div id="search-box">
         <input type="search" id="search-input" />
         <span id="search-count"></span>
-        <button data-action="searchPrev" type="button">前</button>
-        <button data-action="searchNext" type="button">次</button>
         <div id="search-results"></div>
       </div>
     </div>
@@ -160,6 +139,7 @@ const BODY_HTML = `
 
 describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
   let shell: AppShell | undefined;
+  let menu: FakeMenu;
 
   afterEach(() => {
     shell?.dispose();
@@ -170,12 +150,14 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
   function setup(doc: TecscdeDocument) {
     document.body.innerHTML = BODY_HTML;
     const store = new AppStore(doc);
+    menu = new FakeMenu();
     shell = new AppShell({
       root: document.body,
       store,
       gateway: noopGateway,
       clipboard: fakeClipboard,
       tecsgen: fakeTecsgen,
+      menu: menu.gateway,
     });
     shell.start();
     return { store, shell, root: document.body };
@@ -188,14 +170,13 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
     return moved;
   }
 
-  it("アクティブを最上段へ: ボタン有効化と実行、移動完了ステータス (監査58, 6C.4)", () => {
+  it("アクティブを最上段へ: 項目の有効化と実行、移動完了ステータス (監査58, 6C.4)", () => {
     const doc = offTop(buildTestDoc());
     const { store, root } = setup(doc);
 
-    const btn = root.querySelector<HTMLButtonElement>("[data-action='moveActiveToTop']")!;
-    expect(btn.disabled).toBe(false);
+    expect(menu.isDisabled("moveActiveToTop")).toBe(false);
 
-    btn.click();
+    menu.choose("moveActiveToTop");
     // active1 が最上段 (y=10) へ移動される
     const updatedCell = store.getDocument().cellValues().find((c) => c.name === "active1")!;
     expect(updatedCell.y).toBe(10);
@@ -208,11 +189,10 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
 
   it("アクティブを最上段へ: すでに最上段で何も動かないときは、履歴を増やさず、その旨を案内する (6-13)", () => {
     const { store, root } = setup(offTop(buildTestDoc()));
-    const btn = root.querySelector<HTMLButtonElement>("[data-action='moveActiveToTop']")!;
-    btn.click(); // 1回目で動く
+    menu.choose("moveActiveToTop"); // 1回目で動く
     const nodeId = store.history.nodeId;
 
-    btn.click(); // 2回目は、すでに最上段にある
+    menu.choose("moveActiveToTop"); // 2回目は、すでに最上段にある
     expect(store.history.nodeId).toBe(nodeId);
     const message = root.querySelector<HTMLElement>("#status-message")!.textContent!;
     expect(message).toContain("すでに最上段");
@@ -234,11 +214,10 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
       else doc = doc.withCell(cell.moveTo(10, 200));
     }
     const { store, root } = setup(doc);
-    const btn = root.querySelector<HTMLButtonElement>("[data-action='moveActiveToTop']")!;
-    btn.click(); // 1回目で、置ける最も上の位置へ動く
+    menu.choose("moveActiveToTop"); // 1回目で、置ける最も上の位置へ動く
     const nodeId = store.history.nodeId;
 
-    btn.click(); // 2回目は、すでにその位置にある
+    menu.choose("moveActiveToTop"); // 2回目は、すでにその位置にある
     expect(store.history.nodeId).toBe(nodeId);
     const message = root.querySelector<HTMLElement>("#status-message")!.textContent!;
     expect(message).toContain("他のセルを避けて置ける最も上の位置");
@@ -246,7 +225,7 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
     expect(message).not.toContain("すでに最上段にあります");
   });
 
-  it("アクティブセルがない場合は最上段ボタンが無効になる (監査58)", () => {
+  it("アクティブセルがない場合は最上段の項目が無効になる (監査58)", () => {
     const cdlNoActive = `
       celltype tPassive { entry sSig e; };
       cell tPassive passive1 {};
@@ -254,20 +233,18 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
     const doc = buildTestDoc(cdlNoActive);
     const { root } = setup(doc);
 
-    const btn = root.querySelector<HTMLButtonElement>("[data-action='moveActiveToTop']")!;
-    expect(btn.disabled).toBe(true);
+    expect(menu.isDisabled("moveActiveToTop")).toBe(true);
   });
 
   it("結合強調トグルと結合なしステータス表示 (監査46, 6C.3)", () => {
     const doc = buildTestDoc();
     const { store, root } = setup(doc);
 
-    const cfBtn = root.querySelector<HTMLButtonElement>("[data-action='toggleConnectionFocus']")!;
-    expect(cfBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(menu.isChecked("toggleConnectionFocus")).toBe(false);
     expect(store.isConnectionFocusEnabled()).toBe(false);
 
-    cfBtn.click();
-    expect(cfBtn.getAttribute("aria-pressed")).toBe("true");
+    menu.choose("toggleConnectionFocus");
+    expect(menu.isChecked("toggleConnectionFocus")).toBe(true);
     expect(store.isConnectionFocusEnabled()).toBe(true);
 
     // 未結合のポートを選択
@@ -285,29 +262,27 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
     const doc = buildTestDoc();
     const { store, root } = setup(doc);
 
-    const roBtn = root.querySelector<HTMLButtonElement>("[data-action='toggleRegionOutlineMode']")!;
-    expect(roBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(menu.isChecked("toggleRegionOutlineMode")).toBe(false);
     expect(store.view.regionOutlineMode).toBe(false);
 
-    roBtn.click();
-    expect(roBtn.getAttribute("aria-pressed")).toBe("true");
+    menu.choose("toggleRegionOutlineMode");
+    expect(menu.isChecked("toggleRegionOutlineMode")).toBe(true);
     expect(store.view.regionOutlineMode).toBe(true);
 
-    roBtn.click();
-    expect(roBtn.getAttribute("aria-pressed")).toBe("false");
+    menu.choose("toggleRegionOutlineMode");
+    expect(menu.isChecked("toggleRegionOutlineMode")).toBe(false);
     expect(store.view.regionOutlineMode).toBe(false);
   });
 
-  it("activeOnly チェックボックスの同期 (監査45, 6C.1)", () => {
+  it("activeOnly の同期 (監査45, 6C.1)", () => {
     const doc = buildTestDoc();
     const { store, root } = setup(doc);
 
-    const aoCheckbox = root.querySelector<HTMLInputElement>("#filter-active-only")!;
-    expect(aoCheckbox.checked).toBe(false);
+    expect(menu.isChecked("activeOnly")).toBe(false);
     expect(store.view.filters.activeOnly).toBe(false);
 
-    aoCheckbox.checked = true;
-    aoCheckbox.dispatchEvent(new Event("change"));
+    menu.choose("activeOnly");
+    expect(menu.isChecked("activeOnly")).toBe(true);
     expect(store.view.filters.activeOnly).toBe(true);
   });
 
@@ -323,8 +298,7 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
     searchInput.value = "passive1";
     searchInput.dispatchEvent(new Event("input"));
 
-    const searchNext = root.querySelector<HTMLButtonElement>("[data-action='searchNext']")!;
-    searchNext.click();
+    menu.choose("searchNext");
 
     // passive1 (非active) へのジャンプで activeOnly が false に緩和される
     expect(store.view.filters.activeOnly).toBe(false);
@@ -355,8 +329,7 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
     }
     const { store, root } = setup(doc);
 
-    const btn = root.querySelector<HTMLButtonElement>("[data-action='moveActiveToTop']")!;
-    btn.click();
+    menu.choose("moveActiveToTop");
 
     // 診断レポートに W-ACTIVE-TOP-OVERFLOW が含まれているか
     const report = store.getReport();
@@ -403,8 +376,7 @@ describe("Stage 4 UI Integration (監査44〜48, 55, 58)", () => {
     const { store, root } = setup(doc);
     const initialRevision = store.documentRevision;
 
-    const btn = root.querySelector<HTMLButtonElement>("[data-action='moveActiveToTop']")!;
-    btn.click();
+    menu.choose("moveActiveToTop");
 
     // 診断レポートに W-ACTIVE-TOP-FAILED が含まれているか
     const report = store.getReport();

@@ -1,3 +1,4 @@
+// V0.7.0 までの確認用の記録。V0.8.0 でツールバーのボタンをなくしたので、今の版では動かない。
 // Visible integration fixture: real temporary CDL files, production renderer actions.
 const { app, BrowserWindow, ipcMain } = require('electron');
 const { buildSync } = require('esbuild');

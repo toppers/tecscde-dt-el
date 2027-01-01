@@ -135,11 +135,21 @@ function diagram(app) {
   };
 }
 
-/** メニューの項目を選ぶ（V0.8.0 から、操作の入口はメニュー）。無効の項目は、利用者と同じく選べない。 */
+/** メニューの項目を選ぶ（V0.8.0 から、操作の入口はメニュー）。項目の状態は画面から遅れて届くので、選べるようになるまで待つ。 */
 async function choose(app, id) {
-  const enabled = await app.main(`const item = electron.Menu.getApplicationMenu().getMenuItemById(${JSON.stringify(id)});
-    if (item?.enabled) item.click({}, win, win.webContents); return item?.enabled;`);
-  assert.equal(enabled, true, `メニューの項目を選べない: ${id}`);
+  await waitFor(`メニューの項目を選べない: ${id}`, () => app.main(`const item = electron.Menu.getApplicationMenu().getMenuItemById(${JSON.stringify(id)});
+    if (item?.enabled) item.click({}, win, win.webContents); return item?.enabled === true;`));
+}
+
+/** メニューの項目が無効になるのを待つ。 */
+async function waitDisabled(app, id) {
+  await waitFor(`メニューの項目が無効にならない: ${id}`,
+    () => app.main(`return electron.Menu.getApplicationMenu().getMenuItemById(${JSON.stringify(id)})?.enabled === false;`));
+}
+
+/** メニューの操作は画面へ遅れて届くので、セルの一覧がそろうまで待つ。 */
+async function waitCells(app, expected) {
+  await waitFor(`セルの一覧が ${expected} にならない`, async () => JSON.stringify(await diagram(app).cells()) === JSON.stringify(expected));
 }
 
 /** 保存先の確認のダイアログを開き、内容を読んで閉じる。 */
@@ -158,7 +168,7 @@ async function verifyDialog(app, click) {
     await app.main(`win.setContentSize(1200, ${height}); win.focus();`);
     await app.send("Emulation.setDeviceMetricsOverride", { width: 1200, height, deviceScaleFactor: 1, mobile: false });
     await waitFor("Electron viewport did not resize", () => app.evaluate(`innerHeight === ${height}`));
-    await click('[data-action="about"]');
+    await choose(app, "about");
     const measurements = await waitFor("Information dialog did not open", () => app.evaluate(`(() => {
       const dialog = document.querySelector("#information-dialog");
       if (!dialog.open) return null;
@@ -217,7 +227,7 @@ async function verify(directory) {
     const selectionText = () => app.evaluate('document.querySelector("#status-selection").textContent');
     await click('[data-cell-id="readOnlyCell"] .cell-rect');
     assert.match(await selectionText(), /readonly\.cdl.*閲覧専用/);
-    assert.equal(await app.evaluate('document.querySelector("[data-action=deleteCells]").disabled'), true);
+    await waitDisabled(app, "deleteCells");
     const selectAll = { key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 };
     await app.send("Input.dispatchKeyEvent", { type: "keyDown", ...selectAll });
     await app.send("Input.dispatchKeyEvent", { type: "keyUp", ...selectAll });
@@ -226,16 +236,16 @@ async function verify(directory) {
     assert.equal(await selectionText(), "");
     await click('[data-cell-id="refCell"] .cell-rect');
     assert.match(await selectionText(), /ref\.cdl.*編集可/);
-    await click("[data-action=deleteCells]");
-    assert.deepEqual(await cells(), ["mainCell", "readOnlyCell"]);
-    await click("[data-action=undo]");
-    assert.deepEqual(await cells(), ["mainCell", "readOnlyCell", "refCell"]);
-    await click("[data-action=redo]");
-    assert.deepEqual(await cells(), ["mainCell", "readOnlyCell"]);
+    await choose(app, "deleteCells");
+    await waitCells(app, ["mainCell", "readOnlyCell"]);
+    await choose(app, "undo");
+    await waitCells(app, ["mainCell", "readOnlyCell", "refCell"]);
+    await choose(app, "redo");
+    await waitCells(app, ["mainCell", "readOnlyCell"]);
     const targets = () => saveTargets(app);
     await waitFor("Save target not displayed", async () => (await targets()).includes("ref.cdl"));
     assert.doesNotMatch(await targets(), /main\.cdl|readonly\.cdl/);
-    await click("[data-action=save]");
+    await choose(app, "save");
     await waitFor("Reference CDL was not saved", () => !readFileSync(reference, "utf8").includes("cell tRef refCell"))
       .catch(async (error) => {
         throw new Error(error.message + "\n" + await app.evaluate(
@@ -243,8 +253,8 @@ async function verify(directory) {
       });
     await waitFor("Saved reference is still listed", async () => (await targets()).includes("変更のあるファイルはありません"));
     assert.deepEqual([main, readOnly].map((path) => [readFileSync(path, "utf8"), statSync(path).mtimeMs]), unchanged);
-    await click("[data-action=clear]");
-    assert.deepEqual(await cells(), ["readOnlyCell"]);
+    await choose(app, "clear");
+    await waitCells(app, ["readOnlyCell"]);
     await waitFor("Unnamed primary has no prompt", async () => (await targets()).includes("保存先を指定"));
     await app.evaluate("setTimeout(() => window.close(), 20); true");
     app.disconnectMain();
@@ -253,7 +263,7 @@ async function verify(directory) {
     ({ cells } = diagram(app));
     await waitFor("Session was not restored", async () => (await cells()).length > 0);
     assert.deepEqual(await cells(), ["readOnlyCell"]);
-    assert.equal(await app.evaluate('document.querySelector("[data-action=generate]").disabled'), true);
+    await waitDisabled(app, "generate");
     console.log("PASS: selection, deletion, undo/redo, reference save, unchanged files, new document, session reload");
   } finally {
     await app.stop();
@@ -342,6 +352,10 @@ async function verifyV060(directory) {
   const displayed = (selector) => app.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
   const addReference = (name) => app.evaluate(`Array.from(document.querySelectorAll("#file-browser [data-path]")).find(
     (row) => row.dataset.path.endsWith(${JSON.stringify(name)})).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })); true`);
+  const openFileBrowser = async () => {
+    await choose(app, "openFileBrowser");
+    await waitFor("file browser did not open", () => displayed("dialog[open] #file-browser"));
+  };
   const closeFileBrowser = () => app.evaluate('document.querySelector("#file-browser").closest("dialog").close(); true');
   const assertClean = async (phase) => {
     const dirty = await app.evaluate('document.querySelector("#status-file").classList.contains("dirty")');
@@ -367,7 +381,8 @@ async function verifyV060(directory) {
     };
     await verifyCentered("セル定義ファイルウィンドウ");
     await assertClean("cell dialog");
-    await press("[data-action=openCelltypes]");
+    await choose(app, "openCelltypes");
+    await waitFor("celltype list did not open", () => displayed("dialog[open] [data-celltype-details=tMain]"));
     await press("[data-celltype-details=tMain]");
     await press("#celltype-details-dialog [data-show-definition]");
     await verifyCentered("セルタイプ定義ファイルウィンドウ");
@@ -375,10 +390,10 @@ async function verifyV060(directory) {
     console.log("PASS F1: both definition dialogs centered after source load");
 
     await waitFor("Read-only badge unavailable", () => displayed('[data-cell-id="readOnlyCell"] .cell-status-badges'));
-    await press("#filter-status-symbols");
-    assert.equal(await displayed("#canvas .cell-status-badges"), false);
-    await press("#filter-status-symbols");
-    assert.equal(await displayed('[data-cell-id="readOnlyCell"] .cell-status-badges'), true);
+    await choose(app, "statusSymbols");
+    await waitFor("badges still shown", async () => !await displayed("#canvas .cell-status-badges"));
+    await choose(app, "statusSymbols");
+    await waitFor("badges not shown again", () => displayed('[data-cell-id="readOnlyCell"] .cell-status-badges'));
     await assertClean("status toggle");
     console.log("PASS F2: toggling state badges on the canvas");
 
@@ -405,7 +420,7 @@ async function verifyV060(directory) {
     console.log("PASS F7 #1: zoom status follows zoom in and out");
 
     await app.main(`electron.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [${JSON.stringify(directory)}] });`);
-    await press("[data-action=openFileBrowser]");
+    await openFileBrowser();
     await press("[data-action=chooseFolder]");
     await waitFor("extra CDL not listed", () => displayed('#file-browser [data-path$="extra.cdl"]'));
     await assertClean("before addition");
@@ -421,8 +436,9 @@ async function verifyV060(directory) {
     await waitFor("extra CDL missing from search", () => app.evaluate('document.querySelector("#search-results").textContent.includes("Extra")'));
     await closeFileBrowser();
     await diagram(app).click('[data-cell-id="Extra"] .cell-rect');
-    await press("[data-action=deleteCells]");
-    await press("[data-action=openFileBrowser]");
+    await choose(app, "deleteCells");
+    await waitFor("Extra not deleted", async () => !(await cells()).includes("Extra"));
+    await openFileBrowser();
     await press("[data-remove-reference]");
     await press('dialog[open][data-reference-removal] [value=cancel]');
     await waitFor("cancel did not close the prompt", async () => !await displayed('dialog[open][data-reference-removal] [value=cancel]'));
@@ -445,14 +461,15 @@ async function verifyV060(directory) {
     app = await start(directory);
     await waitFor("primary not restored", async () => (await cells()).includes("mainCell"));
     assert.equal((await cells()).includes("Extra"), false);
-    await press("[data-action=openFileBrowser]");
+    await openFileBrowser();
     await waitFor("file browser root not restored", () => displayed('#file-browser [data-path$="extra.cdl"]'));
     await addReference("extra.cdl");
     await waitFor("extra CDL not re-added", async () => (await cells()).includes("Extra"));
     await closeFileBrowser();
     await diagram(app).click('[data-cell-id="Extra"] .cell-rect');
-    await press("[data-action=deleteCells]");
-    await press("[data-action=openFileBrowser]");
+    await choose(app, "deleteCells");
+    await waitFor("Extra not deleted", async () => !(await cells()).includes("Extra"));
+    await openFileBrowser();
     await press("[data-remove-reference]");
     await press('dialog[open][data-reference-removal] [value=save]');
     await waitFor("extra CDL not saved and removed", async () => !await displayed("[data-remove-reference]"));
@@ -480,15 +497,15 @@ async function verifyPartialSave(directory) {
   const { main, reference, options } = fixture(directory);
   const app = await start(directory, options);
   try {
-    const { cells, click } = diagram(app);
+    const { cells } = diagram(app);
     await waitFor("Partial save fixture did not load", async () => (await cells()).length === 3);
     await app.evaluate('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }))');
-    await click("[data-action=deleteCells]");
-    assert.deepEqual(await cells(), ["readOnlyCell"]);
+    await choose(app, "deleteCells");
+    await waitCells(app, ["readOnlyCell"]);
     const backup = reference + ".backup";
     renameSync(reference, backup);
     mkdirSync(reference);
-    await click("[data-action=save]");
+    await choose(app, "save");
     const diagnostic = await waitFor("Partial save was not reported", async () => {
       const text = await app.evaluate('document.querySelector("#diagnostics-panel").textContent');
       return text.includes("保存できたファイル") ? text : null;
@@ -499,7 +516,7 @@ async function verifyPartialSave(directory) {
     const mainWriteTime = statSync(main).mtimeMs;
     rmdirSync(reference);
     renameSync(backup, reference);
-    await click("[data-action=save]");
+    await choose(app, "save");
     await waitFor("Failed CDL could not be retried", () => !readFileSync(reference, "utf8").includes("cell tRef refCell"));
     assert.equal(statSync(main).mtimeMs, mainWriteTime);
     assert.equal(await app.evaluate('document.querySelector("#status-file").classList.contains("dirty")'), false);

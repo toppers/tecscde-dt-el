@@ -61,43 +61,6 @@
         opacity: 0.45;
         cursor: default;
       }
-      #toolbar-mode {
-        display: inline-flex;
-        gap: 4px;
-        align-items: center;
-      }
-      #toolbar-mode button.active {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #fff;
-      }
-      #toolbar .tecsgen-copy-controls {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        flex: none;
-      }
-      #tecsgen-copy-shell {
-        font: inherit;
-        padding: 3px 4px;
-        max-width: 190px;
-        border: 1px solid var(--border);
-        border-radius: 3px;
-        background: #fff;
-      }
-      #toolbar .sep {
-        width: 1px;
-        align-self: stretch;
-        background: var(--border);
-        margin: 0 2px;
-      }
-      #display-controls {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 12px;
-        max-width: 100%;
-      }
       #palette[hidden], #file-browser[hidden] {
         display: none;
       }
@@ -147,20 +110,8 @@
         border-radius: 2px;
         flex: none;
       }
-      #display-controls label {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-      }
       #zoom-slider {
         width: 100px;
-      }
-      #paper-select { font: inherit; }
-      #paper-control { margin-left: auto; white-space: nowrap; }
-      #toolbar label {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
       }
       #search-box {
         position: relative;
@@ -839,85 +790,14 @@
   <body>
     <div id="app">
       <div id="toolbar">
-        <button data-action="openFileBrowser" type="button" title="ファイルブラウザを開く">ファイル</button>
-        <button data-action="openCelltypes" type="button" title="セルタイプ一覧を開く">セルタイプ一覧</button>
-        <div id="toolbar-mode" role="group" aria-label="編集モード">
-          <button data-mode="select" type="button" aria-pressed="true" class="active">選択</button>
-          <button data-mode="newCell" type="button" aria-pressed="false">セル新規作成</button>
-        </div>
-        <button data-action="save" type="button">保存</button>
-        <button data-action="saveAs" type="button">名前を付けて保存</button>
-        <button data-action="exportDiagram" type="button">エクスポート</button>
-        <button data-action="clear" type="button" title="参照セルを保持して、空の主ファイルを作成する">新規作成</button>
-        <button data-action="deleteCells" type="button">選択セルを削除</button>
-        <span class="sep"></span>
-        <button data-action="undo" type="button">元に戻す</button>
-        <button data-action="redo" type="button">やり直し</button>
-        <button data-action="alignTop" type="button" title="選択したセルの上端を、最初に選んだセルにそろえる（外部仕様7.3.2）">上端をそろえる</button>
-        <button data-action="alignLeft" type="button" title="選択したセルの左端を、最初に選んだセルにそろえる（外部仕様7.3.2）">左端をそろえる</button>
-        <button data-action="moveActiveToTop" type="button" title="アクティブセルを用紙最上段に並べる（外部仕様7.3.y）">アクティブを最上段へ</button>
-        <button data-action="autoPlace" type="button" title="選択した編集できるセルを、重ならない位置へ置き直す（外部仕様7.3.x）">再配置</button>
-        <button data-action="autoPlaceAll" type="button" title="編集できるすべてのセルを、重ならない位置へ置き直す（用紙を変えたあとなど。外部仕様7.3.x）">全体再配置</button>
-        <span class="sep"></span>
-        <button data-action="zoomReset" type="button">Reset Rate</button>
-        <input id="zoom-slider" type="range" min="5" max="200" step="5" value="100" title="表示倍率（外部仕様3.2.1・7.1.1: 5%〜200%、5%刻み、既定100%）" />
-        <button data-action="toggleGrid" type="button">グリッド</button>
-        <button data-action="toggleNavigator" type="button">ナビゲータ</button>
-        <span class="sep"></span>
-        <button data-action="generate" type="button" title="tecsgenを実行する（第9章9.5節）">実行</button>
-        <div class="tecsgen-copy-controls">
-          <button data-action="copyTecsgenCommand" type="button" title="tecsgenのコマンドラインをコピーする（外部仕様8.4.2）">コマンドをコピー</button>
-          <select id="tecsgen-copy-shell" aria-label="コピー先のシェル">
-            <option value="powershell7">PowerShell 7</option>
-            <option value="powershell5">Windows PowerShell 5</option>
-            <option value="cmd">コマンドプロンプト</option>
-          </select>
-        </div>
-        <button data-action="about" type="button" title="バージョン情報を表示する（外部仕様3.8）">情報</button>
-        <span class="sep"></span>
-        <div id="display-controls" role="group" aria-label="表示設定">
-          <div id="region-filter">
-            <button type="button" id="region-filter-toggle" aria-expanded="false" title="チェックを外したリージョンのセルを非表示にする（外部仕様7.5.2）">リージョン</button>
-            <div id="region-filter-popover" hidden></div>
-          </div>
-          <button data-action="toggleRegionOutlineMode" type="button" id="toggle-region-outline" aria-pressed="false" title="リージョンの外周矩形を表示する（外部仕様4.9.x）">リージョン矩形</button>
-          <label title="リージョンごとにセルの左端を色分けする（外部仕様7.5.2）"><input type="checkbox" id="filter-color" /> 色分け</label>
-          <label title="結合のシグニチャ名ラベルを表示する（外部仕様7.5.2）"><input type="checkbox" id="filter-signature" /> シグニチャ名</label>
-          <label title="セル名を大きく表示し、セルタイプ名を隠す（外部仕様7.4.2）"><input type="checkbox" id="filter-emphasize" /> セル名強調</label>
-          <label title="セルタイプ名を表示する（V0.3.1）"><input type="checkbox" id="filter-celltype-name" checked /> セルタイプ名</label>
-          <label title="セル名の表示方式（表示・短縮・非表示）">セル名
-            <select id="filter-cell-name" aria-label="セル名表示">
-              <option value="show">表示</option>
-              <option value="shorten">短縮</option>
-              <option value="hide">非表示</option>
-            </select>
-          </label>
-          <label><input type="checkbox" id="filter-status-symbols" checked /> セル状態記号</label>
-          <label title="セル名・セルタイプ名の名前空間表示方式">名前空間
-            <select id="filter-namespace" aria-label="名前空間表示">
-              <option value="show">表示</option>
-              <option value="dot">黒丸</option>
-            </select>
-          </label>
-          <label title="アクティブなセルだけを表示する（外部仕様7.5.x）"><input type="checkbox" id="filter-active-only" /> アクティブのみ</label>
-          <button data-action="toggleConnectionFocus" type="button" id="toggle-connection-focus" aria-pressed="false" title="選択したポートの結合を赤色太線で強調する（外部仕様7.6）">結合強調</button>
-          <label id="paper-control">用紙
-            <select id="paper-select" aria-label="用紙サイズと向き">
-              <option value="A4:LANDSCAPE">A4 横</option>
-              <option value="A4:PORTRAIT">A4 縦</option>
-              <option value="A3:LANDSCAPE">A3 横</option>
-              <option value="A3:PORTRAIT">A3 縦</option>
-              <option value="A2:LANDSCAPE">A2 横</option>
-              <option value="A2:PORTRAIT">A2 縦</option>
-            </select>
-          </label>
-          <button data-action="setDefaultPaper" type="button" id="paper-set-default" title="現在の用紙を新規作成時のアプリケーション既定に設定する（外部仕様3.2.y）">既定に設定</button>
+        <input id="zoom-slider" type="range" min="5" max="200" step="5" value="100" aria-label="表示倍率" title="表示倍率（外部仕様3.2.1・7.1.1: 5%〜200%、5%刻み、既定100%）" />
+        <div id="region-filter">
+          <button type="button" id="region-filter-toggle" aria-expanded="false" title="チェックを外したリージョンのセルを非表示にする（外部仕様7.5.2）">リージョン</button>
+          <div id="region-filter-popover" hidden></div>
         </div>
         <div id="search-box">
           <input type="search" id="search-input" placeholder="検索: セル名/セルタイプ/シグニチャ" />
           <span id="search-count"></span>
-          <button data-action="searchPrev" type="button" title="前のヒットへ">↑</button>
-          <button data-action="searchNext" type="button" title="次のヒットへ">↓</button>
           <div id="search-results"></div>
         </div>
       </div>

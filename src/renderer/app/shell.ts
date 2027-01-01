@@ -1,6 +1,6 @@
 // [[TECSCDE-DT-EL内部仕様]] 第2章2.3節「G: UIシェル」— 最小 UI シェル。
 //
-// index.html が用意した DOM（ツールバー・スクロールコンテナ内の <svg>・ステータスバー）を
+// index.html が用意した DOM（ツールバーに残る3つの部品・スクロールコンテナ内の <svg>・ステータスバー）を
 // 受け取り、モジュールE（`SvgRenderer`/`GestureController`）・F（`ViewState`）・
 // D（`History` 経由の `AppStore.dispatch`）を配線する。ここが `SvgRenderer`/
 // `GestureController`/`ViewState` を初めて実 DOM 上で動かす層である
@@ -24,7 +24,7 @@ import type { ClipboardGateway } from "../gateways/clipboard-gateway";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway";
 import type { WindowGateway } from "../gateways/window-gateway";
 import type { MenuGateway } from "../gateways/menu-gateway";
-import { disabledActions, DISPLAY_CHOICES, DISPLAY_TOGGLES, readMenuState } from "./menu-state";
+import { DISPLAY_CHOICES, DISPLAY_TOGGLES, readMenuState } from "./menu-state";
 import { AppGestureHost } from "./gesture-host";
 import { addAsReference, baseName, getSavePlan, loadOptionsFile, newDocument, openFromPath, removeReference, save, saveAs } from "./file-actions";
 import { confirmReferenceRemoval, FileBrowserView } from "./file-browser-panel";
@@ -138,18 +138,7 @@ export class AppShell {
 
   private readonly svg: SVGSVGElement;
   private readonly scrollEl: HTMLElement;
-  private readonly toolbar: HTMLElement;
   private readonly zoomSlider: HTMLInputElement;
-  private readonly paperSelect: HTMLSelectElement;
-  /** 6C.1: toolbar display settings (color, signature labels and name emphasis). */
-  private readonly filterColor: HTMLInputElement;
-  private readonly filterSignature: HTMLInputElement;
-  private readonly filterEmphasize: HTMLInputElement;
-  private readonly filterActiveOnly: HTMLInputElement | null;
-  private readonly filterCelltypeName: HTMLInputElement | null;
-  private readonly filterCellName: HTMLSelectElement | null;
-  private readonly filterStatusSymbols: HTMLInputElement | null;
-  private readonly filterNamespace: HTMLSelectElement | null;
   private readonly statusLegend: HTMLElement | null;
   private readonly statusPos: HTMLElement;
   private readonly statusZoom: HTMLElement;
@@ -222,17 +211,7 @@ export class AppShell {
     const { root } = opts;
     this.svg = requireEl<SVGSVGElement>(root, "#canvas");
     this.scrollEl = requireEl<HTMLElement>(root, "#canvas-scroll");
-    this.toolbar = requireEl<HTMLElement>(root, "#toolbar");
     this.zoomSlider = requireEl<HTMLInputElement>(root, "#zoom-slider");
-    this.paperSelect = requireEl<HTMLSelectElement>(root, "#paper-select");
-    this.filterColor = requireEl<HTMLInputElement>(root, "#filter-color");
-    this.filterSignature = requireEl<HTMLInputElement>(root, "#filter-signature");
-    this.filterEmphasize = requireEl<HTMLInputElement>(root, "#filter-emphasize");
-    this.filterActiveOnly = root.querySelector<HTMLInputElement>("#filter-active-only");
-    this.filterCelltypeName = root.querySelector<HTMLInputElement>("#filter-celltype-name");
-    this.filterCellName = root.querySelector<HTMLSelectElement>("#filter-cell-name");
-    this.filterStatusSymbols = root.querySelector<HTMLInputElement>("#filter-status-symbols");
-    this.filterNamespace = root.querySelector<HTMLSelectElement>("#filter-namespace");
     this.statusLegend = root.querySelector<HTMLElement>("#status-legend");
     this.statusPos = requireEl<HTMLElement>(root, "#status-pos");
     this.statusZoom = requireEl<HTMLElement>(root, "#status-zoom");
@@ -344,11 +323,8 @@ export class AppShell {
   start(): void {
     this.disposers.push(this.store.subscribe(() => this.render()));
     this.disposers.push(this.gesture.attach(this.svg));
-    this.bindToolbar();
     this.bindExportDialog();
     this.bindZoomSlider();
-    this.bindPaperSelect();
-    this.bindDisplayControls();
     this.disposers.push(() => this.regionFilter.dispose());
     this.disposers.push(() => this.palette.dispose());
     this.disposers.push(() => this.celltypeDetails.dispose());
@@ -423,7 +399,7 @@ export class AppShell {
       ...this.store.getCellStateInputs(),
     });
     this.syncScrollFromPan(doc);
-    this.refreshToolbarState();
+    this.refreshControls();
     this.refreshStatus();
     this.palette.render();
     this.regionFilter.render();
@@ -455,28 +431,7 @@ export class AppShell {
     this.applyingScroll = false;
   }
 
-  // --- ツールバー ---
-
-  private bindToolbar(): void {
-    const selector = this.toolbar.querySelector<HTMLSelectElement>("#tecsgen-copy-shell");
-    const onCopyShellChange = (): void => { this.copyCommandGeneration++; };
-    selector?.addEventListener("change", onCopyShellChange);
-    this.disposers.push(() => selector?.removeEventListener("change", onCopyShellChange));
-    const onClick = (e: Event): void => {
-      const target = e.target as HTMLElement | null;
-      // 三者相違一覧2-8: ツールバーの「選択」「セル新規作成」ボタンからもモードを切り替えられるようにする。
-      const modeAttr = target?.closest<HTMLElement>("#toolbar-mode [data-mode]")?.dataset["mode"];
-      if (modeAttr === "select" || modeAttr === "newCell") {
-        this.store.setMode(modeAttr as InputMode);
-        return;
-      }
-      const action = target?.closest<HTMLElement>("[data-action]")?.dataset["action"];
-      if (!action) return;
-      this.runAction(action);
-    };
-    this.toolbar.addEventListener("click", onClick);
-    this.disposers.push(() => this.toolbar.removeEventListener("click", onClick));
-  }
+  // --- 操作（メニュー・キー） ---
 
   private bindMenu(): void {
     if (!this.menu) return;
@@ -554,7 +509,7 @@ export class AppShell {
     this.runAction(action);
   }
 
-  /** ツールバー・キーボード・メニュー共通のコマンド入口。`名前:値` の形で値を渡せる。 */
+  /** メニュー・キーボード共通のコマンド入口。`名前:値` の形で値を渡せる。 */
   runAction(actionWithValue: string): void {
     const colon = actionWithValue.indexOf(":");
     const action = colon < 0 ? actionWithValue : actionWithValue.slice(0, colon);
@@ -569,9 +524,6 @@ export class AppShell {
         break;
       case "information":
         void this.information?.open().catch((error) => this.reportActionError(action, error));
-        break;
-      case "openFolder":
-        void this.fileBrowser.chooseRoot().catch((err: unknown) => this.reportActionError(action, err));
         break;
       case "save":
         void save(this.store, this.gateway).catch((err: unknown) => this.reportActionError(action, err));
@@ -756,13 +708,13 @@ export class AppShell {
         void this.information?.openAt("cdlFiles").catch((error) => this.reportActionError(action, error));
         break;
       case "about":
-        // ツールバーの「情報」ボタン（data-action="about"）の入口。設定の入口（settings）があるときは、
+        // 「ヘルプ > バージョン情報…」の入口。設定の入口（settings）があるときは、
         // バージョン情報に加えて tecsgen 設定・CDLファイル一覧作成を持つ「情報」ダイアログを開く
         // （内部仕様 02B 2B.2、外部仕様 3.8）。無いとき（テスト用）は、バージョン情報だけの旧ダイアログにもどる。
         if (this.information) {
           void this.information.open().catch((error) => this.reportActionError(action, error));
         } else {
-          this.aboutDialog.open(this.toolbar.querySelector<HTMLElement>("[data-action='about']") ?? this.toolbar);
+          this.aboutDialog.open(this.scrollEl);
         }
         break;
       case "paper":
@@ -799,7 +751,7 @@ export class AppShell {
   }
 
   /**
-   * ツールバー由来の非同期操作（fire-and-forget）が失敗した際、コンソールへ記録する。
+   * メニュー・キー由来の非同期操作（fire-and-forget）が失敗した際、コンソールへ記録する。
    * 対処せず投げっぱなしだと、失敗が画面上は完全に無音のまま消える
    * （実機確認で判明: WASM CSPエラー・clipboard未定義エラーがいずれもこの形で埋もれていた）。
    */
@@ -892,9 +844,8 @@ export class AppShell {
   }
 
   /** 外部仕様8.4.2: 実行に加えて、生成コマンドの提示・コピー経路も残す。 */
-  private copyTecsgenCommand(requested?: string): void {
+  private copyTecsgenCommand(selected?: string): void {
     const generation = ++this.copyCommandGeneration;
-    const selected = requested ?? this.toolbar.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")?.value;
     const shell = selected === "powershell5" || selected === "cmd" ? selected : "powershell7";
     void tecsgenCommandLine(this.store, this.gateway, this.tecsgen, shell)
       .then(async (commandLine) => {
@@ -934,32 +885,8 @@ export class AppShell {
     this.disposers.push(() => this.zoomSlider.removeEventListener("input", onInput));
   }
 
-  private bindPaperSelect(): void {
-    const onChange = (): void => this.setPaper(this.paperSelect.value);
-    this.paperSelect.addEventListener("change", onChange);
-    this.disposers.push(() => this.paperSelect.removeEventListener("change", onChange));
-  }
-
-  /** 6C.1: ツールバーの表示設定の部品。変更はメニューと同じ入口（`setDisplay`）を通す。 */
-  private bindDisplayControls(): void {
-    const boxes: ReadonlyArray<[string, HTMLInputElement | null]> = [
-      ["colorByRegion", this.filterColor], ["signatureNames", this.filterSignature], ["emphasizeCellName", this.filterEmphasize],
-      ["activeOnly", this.filterActiveOnly], ["celltypeName", this.filterCelltypeName], ["statusSymbols", this.filterStatusSymbols],
-    ];
-    const selects: ReadonlyArray<[string, HTMLSelectElement | null]> = [["cellName", this.filterCellName], ["namespace", this.filterNamespace]];
-    const bind = (element: HTMLElement | null, onChange: () => void): void => {
-      element?.addEventListener("change", onChange);
-      this.disposers.push(() => element?.removeEventListener("change", onChange));
-    };
-    for (const [name, box] of boxes) bind(box, () => this.setDisplay(name, box!.checked));
-    for (const [name, select] of selects) bind(select, () => this.setDisplay(name, select!.value));
-  }
-
-  private refreshToolbarState(): void {
-    const disabled = disabledActions(this.store);
-    for (const action of ["undo", "redo", "deleteCells", "alignTop", "alignLeft", "moveActiveToTop", "autoPlace", "autoPlaceAll", "generate", "copyTecsgenCommand"]) {
-      this.setDisabled(`[data-action='${action}']`, disabled.includes(action));
-    }
+  /** 倍率スライダ・選択の件数・状態の凡例を、ストアの状態に合わせる。 */
+  private refreshControls(): void {
     const doc = this.store.getDocument();
     const cells = this.store.selection.cellIds;
     const deletable = deletableCellIds(doc, cells).length;
@@ -974,40 +901,9 @@ export class AppShell {
         ? `選択 ${cells.size} 件（削除対象 ${deletable} 件、対象外 ${cells.size - deletable} 件）`
         : "";
     }
-    // 三者相違一覧2-8: ツールバーのモード切替ボタンをストアのモードと同期する。
-    const mode = this.store.getMode();
-    for (const btn of Array.from(this.toolbar.querySelectorAll<HTMLButtonElement>("#toolbar-mode [data-mode]"))) {
-      const active = btn.dataset["mode"] === mode;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(active));
-    }
     // 外部仕様3.2.1: スライダはボタン・ホイール・キーボードいずれのズーム変更にも追従する。
     this.zoomSlider.value = String(Math.round(this.store.view.zoom * 100));
-    const paper = this.store.getDocument().paper;
-    this.paperSelect.value = `${paper.size}:${paper.orientation}`;
-    this.paperSelect.disabled = disabled.includes("paper");
-    // 第6B章6B.6 / 第6C章6C.1: 表示制御バーのチェックは常に `DisplayFilters` の状態に従う。
-    const filters = this.store.view.filters;
-    this.filterColor.checked = filters.colorByRegion;
-    this.filterSignature.checked = filters.showSignatureNames;
-    this.filterEmphasize.checked = filters.emphasizeCellName;
-    this.filterEmphasize.disabled = disabled.includes("emphasizeCellName");
-    if (this.filterActiveOnly) this.filterActiveOnly.checked = filters.activeOnly;
-    if (this.filterCelltypeName) this.filterCelltypeName.checked = filters.showCelltypeName;
-    if (this.filterCellName) this.filterCellName.value = filters.cellNameDisplay;
-    if (this.filterStatusSymbols) this.filterStatusSymbols.checked = filters.showStatusSymbols;
-    if (this.filterNamespace) this.filterNamespace.value = filters.namespaceDisplay;
-    if (this.statusLegend) this.statusLegend.hidden = !filters.showStatusSymbols;
-    // 第6C章6C.3 / 6C.5: トグルの aria-pressed 同期
-    const cfBtn = this.toolbar.querySelector<HTMLButtonElement>("[data-action='toggleConnectionFocus']");
-    if (cfBtn) cfBtn.setAttribute("aria-pressed", String(this.store.isConnectionFocusEnabled()));
-    const roBtn = this.toolbar.querySelector<HTMLButtonElement>("[data-action='toggleRegionOutlineMode']");
-    if (roBtn) roBtn.setAttribute("aria-pressed", String(this.store.view.regionOutlineMode));
-  }
-
-  private setDisabled(selector: string, disabled: boolean): void {
-    const el = this.toolbar.querySelector<HTMLButtonElement>(selector);
-    if (el) el.disabled = disabled;
+    if (this.statusLegend) this.statusLegend.hidden = !this.store.view.filters.showStatusSymbols;
   }
 
   // --- ステータスバー ---

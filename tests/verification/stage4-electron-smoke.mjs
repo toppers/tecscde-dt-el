@@ -1,3 +1,4 @@
+// V0.7.0 までの確認用の記録。V0.8.0 でツールバーのボタンをなくしたので、今の版では動かない。
 // Standalone real-Electron smoke test for Stage 4 (V0.2.0 表示と配置).
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";

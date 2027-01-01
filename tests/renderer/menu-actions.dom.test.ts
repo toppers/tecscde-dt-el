@@ -61,7 +61,7 @@ beforeEach(() => {
 afterEach(() => { shell?.dispose(); shell = undefined; document.body.replaceChildren(); vi.restoreAllMocks(); });
 
 describe("menu actions", () => {
-  it("runs the same actions as the toolbar and the keys", () => {
+  it("runs the same actions as the keys", () => {
     const { store, clipboard, choose } = mount();
     choose("selectAll");
     expect(store.selection.cellIds.size).toBe(2);
@@ -88,10 +88,10 @@ describe("menu actions", () => {
     expect(store.getDocument().cellCount).toBe(2);
   });
 
-  it("copies the cells while a checkbox has the focus", () => {
+  it("copies the cells while the slider has the focus", () => {
     const { store, clipboard, editText, choose } = mount();
     selectAll(store);
-    document.querySelector<HTMLInputElement>("#filter-emphasize")!.focus();
+    document.querySelector<HTMLInputElement>("#zoom-slider")!.focus();
     choose("copy");
     expect(clipboard.writeText).toHaveBeenCalledOnce();
     expect(editText).not.toHaveBeenCalled();
@@ -119,25 +119,32 @@ describe("menu actions", () => {
     expect(tecsgen.commandLine).not.toHaveBeenCalled();
   });
 
-  // 内部仕様2C.9.1: 状態も条件もストアから求める。ツールバーの部品は、残っている間だけ突き合わせる。
-  it("derives the state from the store, without the toolbar, and agrees with its buttons", () => {
+  // 内部仕様2C.9.1: 状態も条件もストアから求める。条件の一覧は同節の表。
+  it("derives the disabled actions from the store alone", () => {
     const { store, choose } = mount(source + regions);
-    const check = (): void => {
+    const listed = ["undo", "redo", "deleteCells", "alignTop", "alignLeft", "moveActiveToTop", "autoPlace", "autoPlaceAll",
+      "generate", "copyTecsgenCommand", "paper", "emphasizeCellName"];
+    const disabled = (): string[] => {
       const state = readMenuState({ store, navigatorShown: false, diagnosticsShown: false, editingText: false, hasCelltype: false, hasDefinition: false });
-      for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("#toolbar button[data-action]"))) {
-        expect([button.dataset["action"], state.disabled.includes(button.dataset["action"]!)]).toEqual([button.dataset["action"], button.disabled]);
-      }
-      expect(state.disabled.includes("paper")).toBe(document.querySelector<HTMLSelectElement>("#paper-select")!.disabled);
-      expect(state.disabled.includes("emphasizeCellName")).toBe(document.querySelector<HTMLInputElement>("#filter-emphasize")!.disabled);
+      return listed.filter((name) => state.disabled.includes(name));
     };
-    check();
-    selectAll(store); check();
-    choose("alignLeft"); check();
-    choose("deleteCells"); check();
-    choose("undo"); check();
-    choose("cellName:hide"); check();
-    store.markSaved("/project/main.cdl"); check();
-    store.setGenerating(true); check();
+    const noFile = ["generate", "copyTecsgenCommand"];
+    expect(disabled()).toEqual(["undo", "redo", "deleteCells", "alignTop", "alignLeft", "moveActiveToTop", "autoPlace", ...noFile]);
+    selectAll(store);
+    expect(disabled()).toEqual(["undo", "redo", "alignTop", "moveActiveToTop", ...noFile]);
+    choose("alignLeft");
+    expect(disabled()).toEqual(["redo", "alignTop", "alignLeft", "moveActiveToTop", ...noFile]);
+    choose("deleteCells");
+    expect(disabled()).toEqual(["redo", "deleteCells", "alignTop", "alignLeft", "moveActiveToTop", "autoPlace", "autoPlaceAll", ...noFile]);
+    choose("undo");
+    expect(disabled()).not.toContain("redo");
+    choose("cellName:hide");
+    expect(disabled()).toContain("emphasizeCellName");
+    store.markSaved("/project/main.cdl");
+    expect(disabled()).not.toContain("generate");
+    store.setGenerating(true);
+    expect(disabled()).toContain("generate");
+    expect(disabled()).not.toContain("copyTecsgenCommand");
   });
 
   it("toggles each display setting, and saves only the ones that settings.json holds", () => {
@@ -154,15 +161,13 @@ describe("menu actions", () => {
       .toEqual([{ showCelltypeName: false }, { showStatusSymbols: false }, { namespaceDisplay: "dot" }]);
   });
 
-  it("copies the command for the chosen shell without changing the toolbar choice", async () => {
+  it("copies the command for the chosen shell and says so", async () => {
     const { store, tecsgen, choose } = mount();
-    const select = document.querySelector<HTMLSelectElement>("#tecsgen-copy-shell")!;
-    const before = select.value;
     store.markSaved("/project/main.cdl");
     choose("copyTecsgenCommand:cmd");
     await tick();
     expect(tecsgen.commandLine.mock.calls[0]).toContain("cmd");
-    expect(select.value).toBe(before);
+    expect(document.querySelector("#status-message")!.textContent).toBe("tecsgen コマンドをコピーしました（コマンドプロンプト 用）");
   });
 
   it.each([["tecsgenSettings", "information-tecsgen-path"], ["cdlFileList", "cdl-list-root"]])(
@@ -213,11 +218,11 @@ describe("menu actions", () => {
     expect(editText).not.toHaveBeenCalled();
   });
 
-  it("reports the toolbar state, whichever entry changed it", async () => {
+  it("reports the state, whichever entry changed it", async () => {
     const { store, state, setState, choose } = mount();
     expect(state().disabled).toEqual(expect.arrayContaining(["undo", "redo", "deleteCells", "alignTop", "showDefinition"]));
     expect(state().checked).toEqual(expect.arrayContaining(["mode:select", "cellName:show", "namespace:show", "paper:A4:LANDSCAPE", "celltypeName"]));
-    document.querySelector<HTMLInputElement>("#filter-color")!.click();
+    store.setView(store.view.withFilters(store.view.filters.withColorByRegion(true)));
     expect(state().checked).toContain("colorByRegion");
     choose("deleteCells");
     selectAll(store);
@@ -282,7 +287,7 @@ describe("menu actions", () => {
   it("follows the navigator, and opens the celltype details of the selected cell", async () => {
     const { store, state, choose } = mount();
     const shown = state().checked.includes("toggleNavigator");
-    document.querySelector<HTMLButtonElement>("[data-action='toggleNavigator']")!.click();
+    choose("toggleNavigator");
     await tick();
     expect(state().checked.includes("toggleNavigator")).toBe(!shown);
     store.setSelection(SelectionState.ofCells([store.getDocument().cellValues()[0]!.id]));

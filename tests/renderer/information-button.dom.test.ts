@@ -3,14 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AppShell } from "../../src/renderer/app/shell";
+import { FakeMenu } from "./fake-menu";
+import { buildMenuTemplate } from "../../src/main/menu";
 import { AppStore } from "../../src/renderer/app/store";
 import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
 import type { FileGateway } from "../../src/renderer/gateways/file-gateway";
+import type { MenuItemConstructorOptions } from "electron";
 import type { AppInformation, ToolSettings } from "../../src/shared/ipc-types";
 
-// 内部仕様 02B 2B.2 / 外部仕様 3.8: ツールバーの「情報」ボタンは、バージョン情報に加えて
+// 内部仕様 02B 2B.2 / 外部仕様 3.8: メニューの「バージョン情報…」は、バージョン情報に加えて
 // tecsgen 設定・CDLファイル一覧作成を持つ「情報」ダイアログ（InformationDialog）を開く。
-// 以前は、ボタンが旧い「バージョン情報」ダイアログ（AboutDialogView）にだけつながっていて、
+// V0.2 のころは、ツールバーのボタンが旧い「バージョン情報」ダイアログ（AboutDialogView）にだけつながっていて、
 // InformationDialog には本物のボタンから届かなかった。
 
 const source = "signature sMain { void f(void); }; celltype tMain { entry sMain e; }; cell tMain Main {};";
@@ -26,6 +29,7 @@ const appInformation: AppInformation = {
 };
 
 let shell: AppShell | undefined;
+let menu: FakeMenu;
 
 function mount(withSettings: boolean) {
   const html = readFileSync(resolve(__dirname, "../../src/renderer/index.html"), "utf8");
@@ -43,22 +47,24 @@ function mount(withSettings: boolean) {
     chooseCppPath: vi.fn(async () => null),
     updateToolSettings: vi.fn(async () => ({ ok: true as const, settings: toolSettings })),
   };
+  menu = new FakeMenu();
   shell = new AppShell({
     root: document, store, gateway: gateway as unknown as FileGateway,
     tecsgen: { checkPath: vi.fn(async () => ({ kind: "ok", text: "tecsgen" })) } as never,
     clipboard: { writeText: vi.fn(), readText: vi.fn() } as never,
     ...(withSettings ? { settings: settings as never } : {}),
+    menu: menu.gateway,
     win: window,
   });
   shell.start();
   return { shell, settings };
 }
 
-/** 画面上の「情報」ボタン。data-action の名前に頼らず、利用者に見える文字で探す。 */
-function infoButton(): HTMLButtonElement {
-  const found = Array.from(document.querySelectorAll<HTMLButtonElement>("#toolbar button")).find((b) => b.textContent?.trim() === "情報");
-  if (!found) throw new Error("「情報」ボタンが見つからない");
-  return found;
+/** メニューの「バージョン情報…」。操作の名前に頼らず、利用者に見える文字で探す。 */
+function chooseInformation(): void {
+  const find = (items: readonly MenuItemConstructorOptions[]): MenuItemConstructorOptions | undefined => items
+    .flatMap((item) => Array.isArray(item.submenu) ? find(item.submenu) ?? [] : item).find((item) => item.label === "バージョン情報…");
+  menu.choose(find(buildMenuTemplate("win32", "app", { send() {}, openLogs() {} }))!.id!);
 }
 
 beforeEach(() => {
@@ -70,10 +76,10 @@ beforeEach(() => {
 });
 afterEach(() => { shell?.dispose(); shell = undefined; document.body.replaceChildren(); vi.restoreAllMocks(); });
 
-describe("「情報」ボタン", () => {
+describe("「バージョン情報…」", () => {
   it("opens the information dialog (tecsgen settings and CDL file list) when the settings gateway is available", async () => {
     const { settings } = mount(true);
-    infoButton().click();
+    chooseInformation();
     await tick(); await tick();
     const information = document.querySelector<HTMLDialogElement>("#information-dialog");
     expect(information).not.toBeNull();
@@ -85,7 +91,7 @@ describe("「情報」ボタン", () => {
 
   it("falls back to the version-only dialog when no settings gateway is given", async () => {
     mount(false);
-    infoButton().click();
+    chooseInformation();
     await tick();
     expect(document.querySelector<HTMLDialogElement>("#about-dialog")!.open).toBe(true);
     expect(document.querySelector("#information-dialog")).toBeNull();

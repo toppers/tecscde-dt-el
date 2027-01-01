@@ -33,7 +33,7 @@ function alignTargets(store: AppStore, axis: AlignAxis): AlignTargets | undefine
   return movable ? { referenceId, cellIds } : undefined;
 }
 
-/** 現在の選択で整列操作が意味を持つか（ツールバーのボタンの有効・無効に使う）。 */
+/** 現在の選択で整列操作が意味を持つか（メニューの項目の有効・無効に使う）。 */
 export function canAlign(store: AppStore, axis: AlignAxis): boolean {
   return alignTargets(store, axis) !== undefined;
 }
