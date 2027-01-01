@@ -4,7 +4,7 @@
 // Build first. node tests/verification/v080-electron.cjs [展開した実行ファイル] [--record]
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -254,7 +254,8 @@ async function verifyCdlFileList(directory) {
   const options = fixture(directory);
   const tree = join(directory, "tree");
   mkdirSync(join(tree, "child"), { recursive: true });
-  for (const [path, text] of [["b.cdl", "// b\n"], ["a.CDL", "// a\n"], [join("child", "Child.CDL"), "// child\n"]]) writeFileSync(join(tree, path), text);
+  for (const [path, text] of [["b.cdl", "// b\n"], ["a.CDL", "// a\n"], [join("child", "Child.CDL"), "// child\n"],
+    ["_ROOT_CDL_FILES.txt", "V0.7.0 root list\n"]]) writeFileSync(join(tree, path), text);
   const read = (...path) => readFileSync(join(tree, ...path), "utf8");
   const app = await start(directory, options);
   const status = (text) => waitFor(`CDL list status: ${text}`, () => app.evaluate(
@@ -277,19 +278,29 @@ async function verifyCdlFileList(directory) {
     assert.deepEqual(await generate("子一覧: 2件"), []);
     assert.equal(read("_CDL_FILES.txt"), "a.CDL\nb.cdl\n");
     assert.equal(read("child", "_CDL_FILES.txt"), "Child.CDL\n");
-    const root = read("_ROOT_CDL_FILES.txt");
-    assert.deepEqual(root.split("\n").filter(Boolean).sort(), [join(tree, "_CDL_FILES.txt"), join(tree, "child", "_CDL_FILES.txt")].sort());
+    const root = read("_ROOT_CDL_FILES.tsv");
+    for (const [index, line] of root.trimEnd().split("\n").entries()) {
+      const [number, timestamp, md5, path] = line.split("\t");
+      assert.deepEqual([number, path], [String(index + 1), join(tree, index === 0 ? "" : "child", "_CDL_FILES.txt")]);
+      assert.equal(md5, createHash("md5").update(readFileSync(path)).digest("hex"));
+      assert.equal(Date.parse(timestamp), Math.floor(statSync(path).mtimeMs / 1000) * 1000);
+    }
+    // 更新日時だけが変わっても、確認は出ず、書き込みもしない。
+    utimesSync(join(tree, "_CDL_FILES.txt"), new Date(0), new Date(0));
+    assert.deepEqual(await generate("変更なしの一覧: 3件"), []);
+    assert.equal(read("_ROOT_CDL_FILES.tsv"), root);
 
     writeFileSync(join(tree, "_CDL_FILES.txt"), "keep this existing list\n");
     const boxes = await generate("キャンセル");
     assert.equal(boxes.length, 1);
     assert.deepEqual([boxes[0].defaultId, boxes[0].cancelId], [1, 1]);
-    assert.deepEqual([read("_CDL_FILES.txt"), read("_ROOT_CDL_FILES.txt")], ["keep this existing list\n", root]);
+    assert.deepEqual([read("_CDL_FILES.txt"), read("_ROOT_CDL_FILES.tsv")], ["keep this existing list\n", root]);
     assert.equal((await generate("子一覧: 2件", 0)).length, 1);
     assert.equal(read("_CDL_FILES.txt"), "a.CDL\nb.cdl\n");
 
     // 一覧にないファイルは、import の探索で見つからない。
     writeFileSync(join(tree, "hidden.cdl"), "// hidden\n");
+    assert.equal(read("_ROOT_CDL_FILES.txt"), "V0.7.0 root list\n");
     const found = await app.evaluate(`window.tecscde.file.resolveImports(${JSON.stringify(join(directory, "main.cdl"))},
       ["a.CDL", "hidden.cdl", "child/Child.CDL"].map((specifier) => ({ kind: "import", specifier })),
       { importPaths: [${JSON.stringify(tree)}], systemDirs: [${JSON.stringify(tree)}] })`);

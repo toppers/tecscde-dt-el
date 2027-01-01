@@ -105,11 +105,19 @@ export type CdlFileListResult =
   | { readonly kind: "changed"; readonly path: string }
   | { readonly kind: "failed"; readonly path: string; readonly detail: string; readonly writtenPaths: readonly string[] };
 
+/** `_ROOT_CDL_FILES.tsv` の1行のうち、計画の時点で決まる列。番号は並び順に 1 から振る。 */
+interface RootListRow {
+  readonly number: number;
+  readonly md5: string;
+  readonly path: string;
+}
 interface PlannedFile extends CdlFileListPlanItem {
-  readonly content: string;
+  /** `null` は、ほかの一覧を書き終えてから内容が決まるもの（ルート一覧）。 */
+  readonly content: string | null;
   readonly hash: string | null;
 }
 interface StoredPlan {
+  readonly rows: readonly RootListRow[];
   readonly rootListPath: string;
   readonly items: readonly PlannedFile[];
   readonly expiresAt: number;
@@ -139,6 +147,25 @@ export function compareCdlPaths(left: string, right: string): number {
     if (difference !== 0) return difference;
   }
   return a.length - b.length;
+}
+
+const md5 = (bytes: Buffer): string => createHash("md5").update(bytes).digest("hex");
+
+/** 時差付きの ISO 8601、秒まで（例: `2027-01-01T12:34:56+09:00`）。 */
+export function formatTimestamp(date: Date): string {
+  const offset = -date.getTimezoneOffset();
+  const two = (value: number): string => String(value).padStart(2, "0");
+  const local = new Date(date.getTime() + offset * 60_000).toISOString().slice(0, 19);
+  return `${local}${offset < 0 ? "-" : "+"}${two(Math.trunc(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`;
+}
+
+/** 既存のルート一覧が、タイムスタンプの列を除いて、これから作る内容と同じか（外部仕様5.3.y項目7の5）。 */
+function sameRootList(existing: string, rows: readonly RootListRow[]): boolean {
+  const lines = existing.split("\n");
+  return lines.length === rows.length + 1 && lines.at(-1) === "" && rows.every((row, index) => {
+    const columns = lines[index]!.split("\t");
+    return columns.length === 4 && columns[0] === String(row.number) && columns[2] === row.md5 && columns[3] === row.path;
+  });
 }
 
 const hash = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
@@ -212,19 +239,23 @@ export class CdlFileListService {
       }
       if (filesByDirectory.size === 0) return { kind: "empty" };
       const children = [...filesByDirectory.entries()].map(([directory, names]) => ({
-        path: join(directory, "_CDL_FILES.txt"), content: names.sort(compareCdlNames).join("\n") + "\n",
+        path: join(directory, CDL_FILE_LIST_NAME), content: names.sort(compareCdlNames).join("\n") + "\n",
       })).sort((left, right) => compareCdlPaths(left.path, right.path));
-      const rootListPath = join(absoluteRoot, "_ROOT_CDL_FILES.txt");
-      const outputs = [...children, { path: rootListPath, content: children.map((item) => item.path).join("\n") + "\n" }];
+      const tabbed = children.find((child) => child.path.includes("\t"));
+      if (tabbed) { currentPath = tabbed.path; throw Error("一覧にはタブを含むパスを記録できません。"); }
+      const rows = children.map((child, index) => ({ number: index + 1, md5: md5(Buffer.from(child.content, "utf8")), path: child.path }));
+      const rootListPath = join(absoluteRoot, "_ROOT_CDL_FILES.tsv");
+      const outputs = [...children, { path: rootListPath, content: null }];
       const items: PlannedFile[] = [];
       for (const output of outputs) {
         currentPath = output.path;
         const existing = await readExisting(output.path);
-        items.push({ ...output, hash: existing === null ? null : hash(existing),
-          status: existing === null ? "new" : existing.equals(Buffer.from(output.content, "utf8")) ? "same" : "differs" });
+        const same = existing !== null && (output.content === null
+          ? sameRootList(existing.toString("utf8"), rows) : existing.equals(Buffer.from(output.content, "utf8")));
+        items.push({ ...output, hash: existing === null ? null : hash(existing), status: existing === null ? "new" : same ? "same" : "differs" });
       }
       const planId = randomUUID();
-      this.plans.set(planId, { items, rootListPath, expiresAt: this.now() + this.lifetime });
+      this.plans.set(planId, { rows, items, rootListPath, expiresAt: this.now() + this.lifetime });
       // Bound abandoned confirmations in addition to the plan's time limit.
       if (this.plans.size > 32) this.plans.delete(this.plans.keys().next().value!);
       return { kind: "planned", planId, items: items.map(({ path, status }) => ({ path, status })) };
@@ -252,7 +283,7 @@ export class CdlFileListService {
       for (const item of plan.items) {
         currentPath = item.path;
         if (item.status === "same") continue;
-        await writeAtomic(item.path, item.content);
+        await writeAtomic(item.path, item.content ?? await this.rootList(plan.rows));
         writtenPaths.push(item.path);
       }
       return { kind: "ok", rootListPath: plan.rootListPath, listCount: plan.items.length - 1,
@@ -260,6 +291,13 @@ export class CdlFileListService {
     } catch (error) {
       return { kind: "failed", path: currentPath, detail: detail(error), writtenPaths };
     } finally { this.busy = false; }
+  }
+
+  /** 一覧の更新日時を載せるので、一覧をすべて書き終えてから呼ぶ。 */
+  private async rootList(rows: readonly RootListRow[]): Promise<string> {
+    const lines = await Promise.all(rows.map(async (row) =>
+      [row.number, formatTimestamp((await fs.stat(row.path)).mtime), row.md5, row.path].join("\t") + "\n"));
+    return lines.join("");
   }
 
   private expirePlans(): void {

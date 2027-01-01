@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { CdlFileListService, compareCdlNames, compareCdlPaths } from "../../src/main/cdl-file-list.js";
+import { CdlFileListService, compareCdlNames, compareCdlPaths, formatTimestamp } from "../../src/main/cdl-file-list.js";
 
 describe("CDL file list generation", () => {
   let root: string;
@@ -32,25 +33,27 @@ describe("CDL file list generation", () => {
     if (planned.kind !== "planned") return;
     expect(planned.items).toHaveLength(3);
     expect(planned.items.every((item) => item.status === "new")).toBe(true);
-    await expect(fs.stat(join(root, "_ROOT_CDL_FILES.txt"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.stat(join(root, "_ROOT_CDL_FILES.tsv"))).rejects.toMatchObject({ code: "ENOENT" });
     const result = await service.apply(planned.planId);
-    expect(result).toEqual({ kind: "ok", rootListPath: join(root, "_ROOT_CDL_FILES.txt"), listCount: 2, skippedSame: 0 });
+    expect(result).toEqual({ kind: "ok", rootListPath: join(root, "_ROOT_CDL_FILES.tsv"), listCount: 2, skippedSame: 0 });
     expect(await fs.readFile(join(root, "_CDL_FILES.txt"), "utf8")).toBe("A.cdl\nb.CDL\n");
     expect(await fs.readFile(join(root, "empty middle", "深い", "_CDL_FILES.txt"), "utf8")).toBe("子.cDl\n");
-    const expected = [join(root, "_CDL_FILES.txt"), join(root, "empty middle", "深い", "_CDL_FILES.txt")].sort(compareCdlPaths).join("\n") + "\n";
-    const bytes = await fs.readFile(join(root, "_ROOT_CDL_FILES.txt"));
-    expect(bytes.toString("utf8")).toBe(expected);
+    const lists = [join(root, "_CDL_FILES.txt"), join(root, "empty middle", "深い", "_CDL_FILES.txt")].sort(compareCdlPaths);
+    const expected = await Promise.all(lists.map(async (path, index) => [index + 1, formatTimestamp((await fs.stat(path)).mtime),
+      createHash("md5").update(await fs.readFile(path)).digest("hex"), path].join("\t") + "\n"));
+    const bytes = await fs.readFile(join(root, "_ROOT_CDL_FILES.tsv"));
+    expect(bytes.toString("utf8")).toBe(expected.join(""));
     expect(bytes.subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF]))).toBe(false);
   });
 
   it("preserves previous lists and creates nothing when no CDL exists", async () => {
     await put(join(root, "_CDL_FILES.txt"), "old.cdl\n");
-    await put(join(root, "_ROOT_CDL_FILES.txt"), "old root\n");
+    await put(join(root, "_ROOT_CDL_FILES.tsv"), "old root\n");
     const write = vi.spyOn(fs, "writeFile");
     expect(await new CdlFileListService().plan(root)).toEqual({ kind: "empty" });
     expect(write).not.toHaveBeenCalled();
     expect(await fs.readFile(join(root, "_CDL_FILES.txt"), "utf8")).toBe("old.cdl\n");
-    expect(await fs.readFile(join(root, "_ROOT_CDL_FILES.txt"), "utf8")).toBe("old root\n");
+    expect(await fs.readFile(join(root, "_ROOT_CDL_FILES.tsv"), "utf8")).toBe("old root\n");
   });
 
   it("marks differing existing lists for one caller confirmation and skips byte-identical lists", async () => {
@@ -67,6 +70,59 @@ describe("CDL file list generation", () => {
     expect(same.items.every((item) => item.status === "same")).toBe(true);
     const write = vi.spyOn(fs, "writeFile");
     expect(await service.apply(same.planId)).toMatchObject({ kind: "ok", listCount: 1, skippedSame: 2 });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("formats the timestamp as ISO 8601 with the local offset, to the second", () => {
+    const date = new Date("2027-01-01T03:34:56.789Z");
+    expect(formatTimestamp(date)).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
+    expect(Date.parse(formatTimestamp(date))).toBe(Date.parse("2027-01-01T03:34:56Z"));
+    vi.spyOn(date, "getTimezoneOffset").mockReturnValue(210);
+    expect(formatTimestamp(date)).toBe("2027-01-01T00:04:56-03:30");
+  });
+
+  it("ignores the timestamp column when comparing the root list, but not the other columns or the shape", async () => {
+    await put(join(root, "a.cdl")); await put(join(root, "sub, 1", "b.cdl"));
+    const service = new CdlFileListService();
+    const rootList = join(root, "_ROOT_CDL_FILES.tsv");
+    const status = async () => {
+      const planned = await service.plan(root); if (planned.kind !== "planned") throw Error("expected plan");
+      return { planId: planned.planId, root: planned.items.at(-1)!.status, children: planned.items.slice(0, -1).map((item) => item.status) };
+    };
+    await service.apply((await status()).planId);
+    const written = await fs.readFile(rootList, "utf8");
+    await fs.utimes(join(root, "_CDL_FILES.txt"), new Date(0), new Date(0));
+    const touched = await status();
+    expect(touched).toMatchObject({ root: "same", children: ["same", "same"] });
+    await service.apply(touched.planId);
+    expect(await fs.readFile(rootList, "utf8")).toBe(written);
+    const broken = [written.replace(/^1/, "9"), written.replace(/\t[0-9a-f]{32}\t/, `\t${"0".repeat(32)}\t`), written.replace("sub, 1", "sub"),
+      written.replace(/^1\t[^\t]+/, "1"), written.trimEnd(), written + written];
+    for (const text of broken) { await fs.writeFile(rootList, text); expect((await status()).root, text).toBe("differs"); }
+    // 一覧の中身が変わると、番号が同じでも MD5 値が変わる。
+    await fs.writeFile(rootList, written); await put(join(root, "c.cdl"));
+    expect(await status()).toMatchObject({ root: "differs", children: ["differs", "same"] });
+  });
+
+  it("leaves the V0.7.0 root list alone", async () => {
+    await put(join(root, "a.cdl"));
+    const old = join(root, "_ROOT_CDL_FILES.txt"); await put(old, "old root\n");
+    const service = new CdlFileListService();
+    const planned = await service.plan(root); if (planned.kind !== "planned") throw Error("expected plan");
+    expect(planned.items.map((item) => item.path)).not.toContain(old);
+    expect(await service.apply(planned.planId)).toMatchObject({ kind: "ok" });
+    expect(await fs.readFile(old, "utf8")).toBe("old root\n");
+  });
+
+  it("writes nothing when a list path contains a tab", async () => {
+    // Windows ではタブを含む名前を作れないので、列挙の結果を差し替える。
+    await put(join(root, "a.cdl"));
+    const tabbed = join(root, "a\tb");
+    const readdir = fs.readdir.bind(fs), lstat = fs.lstat.bind(fs);
+    vi.spyOn(fs, "readdir").mockImplementation((async (path: string) => path === root ? ["a\tb"] : path === tabbed ? ["a.cdl"] : readdir(path)) as unknown as typeof fs.readdir);
+    vi.spyOn(fs, "lstat").mockImplementation((async (path: string) => lstat(path === tabbed ? root : path === join(tabbed, "a.cdl") ? join(root, "a.cdl") : path)) as unknown as typeof fs.lstat);
+    const write = vi.spyOn(fs, "writeFile");
+    expect(await new CdlFileListService().plan(root)).toMatchObject({ kind: "failed", path: join(tabbed, "_CDL_FILES.txt") });
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -95,7 +151,7 @@ describe("CDL file list generation", () => {
 
   it("writes children first, reports a child failure and leaves the previous root list unchanged", async () => {
     await put(join(root, "a", "a.cdl")); await put(join(root, "b", "b.cdl"));
-    const rootList = join(root, "_ROOT_CDL_FILES.txt"); await put(rootList, "previous root\n");
+    const rootList = join(root, "_ROOT_CDL_FILES.tsv"); await put(rootList, "previous root\n");
     const service = new CdlFileListService();
     const planned = await service.plan(root); if (planned.kind !== "planned") throw Error("expected plan");
     const rename = fs.rename.bind(fs);
@@ -111,7 +167,7 @@ describe("CDL file list generation", () => {
 
   it("reports a root-list write failure after successful children without claiming rollback", async () => {
     await put(join(root, "a.cdl"));
-    const rootList = join(root, "_ROOT_CDL_FILES.txt"); await put(rootList, "previous\n");
+    const rootList = join(root, "_ROOT_CDL_FILES.tsv"); await put(rootList, "previous\n");
     const service = new CdlFileListService();
     const planned = await service.plan(root); if (planned.kind !== "planned") throw Error("expected plan");
     const rename = fs.rename.bind(fs);
