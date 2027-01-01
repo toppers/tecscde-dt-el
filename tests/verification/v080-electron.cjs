@@ -133,7 +133,9 @@ async function record(directory, options) {
     });
     // ファイルは落ち着いてから1回だけ読む。Windows では、読んでいる間の保存（置き換え）が EPERM で失敗する。
     const { lastSession: _session, ...settings } = existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, "utf8")) : {};
-    const file = createHash("sha256").update(readFileSync(join(directory, "main.cdl"), "utf8").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>")).digest("hex").slice(0, 16);
+    // 保存した CDL にはアプリの版が入る。基準を記録した 0.7.0 にそろえて比べる。
+    const saved = readFileSync(join(directory, "main.cdl"), "utf8").replaceAll(`"${require("../../package.json").version}"`, '"0.7.0"');
+    const file = createHash("sha256").update(saved.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>")).digest("hex").slice(0, 16);
     return clean({ ...state, settings, file });
   };
   const ready = async () => {
