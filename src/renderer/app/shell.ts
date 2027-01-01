@@ -17,13 +17,14 @@ import type { Point } from "../model/geometry";
 import { PaperSpec, type PaperOrientation, type PaperSize } from "../model/paper";
 import { ChangePaperCommand, DeleteCommand, deletableCellIds } from "../commands";
 import type { TecscdeDocument } from "../model/document";
+import type { DisplayFilters } from "../view-state/display-filters";
 import { snapZoom } from "../view-state/view-state";
 import type { FileGateway } from "../gateways/file-gateway";
 import type { ClipboardGateway } from "../gateways/clipboard-gateway";
 import type { TecsgenGateway } from "../gateways/tecsgen-gateway";
 import type { WindowGateway } from "../gateways/window-gateway";
 import type { MenuGateway } from "../gateways/menu-gateway";
-import { MENU_CHECKBOXES, MENU_SELECTS, readMenuState } from "./menu-state";
+import { disabledActions, DISPLAY_CHOICES, DISPLAY_TOGGLES, readMenuState } from "./menu-state";
 import { AppGestureHost } from "./gesture-host";
 import { addAsReference, baseName, getSavePlan, loadOptionsFile, newDocument, openFromPath, removeReference, save, saveAs } from "./file-actions";
 import { confirmReferenceRemoval, FileBrowserView } from "./file-browser-panel";
@@ -37,8 +38,8 @@ import { APP_COMMIT, APP_VERSION } from "../app-info";
 import { CDE_FORMAT_VERSION } from "../model/tool-info-types";
 import type { RuntimeVersions } from "../../shared/ipc-types.js";
 import { AboutDialogView } from "./about-dialog";
-import { alignSelection, canAlign } from "./align-actions";
-import { autoPlace, canAutoPlace } from "./auto-place-actions";
+import { alignSelection } from "./align-actions";
+import { autoPlace } from "./auto-place-actions";
 import { regionStatusText } from "./status-region";
 import { RegionFilterPanel } from "./region-filter-panel";
 import { RegionLegendView } from "./region-legend";
@@ -49,7 +50,7 @@ import { SearchBoxView } from "./search-box";
 import { searchDocument } from "../view-state/search";
 import { SvgExporter, type SvgExportRange } from "../export/svg-exporter";
 import { PngExporter, PngExportTooLargeError, type PngScale } from "../export/png-exporter";
-import type { ExportFormat, MenuState, PdfPage, TextEditCommand } from "../../shared/ipc-types";
+import type { ExportFormat, MenuState, PdfPage, TextEditCommand, ToolSettingsUpdate } from "../../shared/ipc-types";
 import type { CellId, JoinId, RegionId } from "../model/ids";
 import type { Cell } from "../model/cell";
 import { definitionLocation, type DefinitionSource } from "./definition-source";
@@ -66,7 +67,7 @@ import { documentStatusText, documentTitle, inputModeLabel } from "./status-text
 import { DefinitionFileView } from "./definition-file-view";
 import { CelltypeDetailsView } from "./celltype-details-view";
 import { resolveHighlightedJoinIds } from "../render/connection-focus";
-import { canMoveActiveToTop, prepareMoveActiveToTop, MoveActiveCellsToTopCommand } from "../commands/move-active-to-top";
+import { prepareMoveActiveToTop, MoveActiveCellsToTopCommand } from "../commands/move-active-to-top";
 import { activeTopFailed, activeTopOverflow } from "../cdl/messages";
 
 /** 案内・拒否理由をステータスバーに残す時間（ms）。 */
@@ -512,7 +513,7 @@ export class AppShell {
   private menuState(): MenuState {
     const doc = this.svg.ownerDocument;
     return readMenuState({
-      toolbar: this.toolbar, store: this.store,
+      store: this.store,
       navigatorShown: doc.getElementById("navigator")?.hidden === false,
       diagnosticsShown: doc.getElementById("diagnostics-panel")?.hidden === false,
       editingText: isTextField(doc.activeElement),
@@ -773,18 +774,37 @@ export class AppShell {
           this.aboutDialog.open(this.toolbar.querySelector<HTMLElement>("[data-action='about']") ?? this.toolbar);
         }
         break;
-      default: {
-        // 表示の切り替えは、ツールバーの部品を操作して、同じ処理（設定の保存を含む）を通す。
-        const box = MENU_CHECKBOXES[action], list = MENU_SELECTS[action];
-        if (box) this.toolbar.querySelector<HTMLInputElement>(box)?.click();
-        const select = list ? this.toolbar.querySelector<HTMLSelectElement>(list) : null;
-        if (select && !select.disabled && value && select.value !== value) {
-          select.value = value;
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+      case "paper":
+        if (value) this.setPaper(value);
         break;
-      }
+      default:
+        if (DISPLAY_TOGGLES[action]) this.setDisplay(action, !DISPLAY_TOGGLES[action].isOn(this.store.view.filters));
+        else if (DISPLAY_CHOICES[action] && value) this.setDisplay(action, value);
+        break;
     }
+  }
+
+  /** 表示設定を変える唯一の入口。保存の対象の設定（第2C章2C.9.2）は settings.json へも書く。 */
+  private setDisplay(name: string, value: string | boolean): void {
+    const { filters } = this.store.view;
+    const toggle = DISPLAY_TOGGLES[name], choice = DISPLAY_CHOICES[name];
+    let next: { filters: DisplayFilters; saved?: ToolSettingsUpdate | undefined } | undefined;
+    if (toggle && typeof value === "boolean") next = { filters: toggle.set(filters, value), saved: toggle.saved?.(value) };
+    else if (choice && typeof value === "string" && choice.value(filters) !== value) next = choice.set(filters, value);
+    if (!next) return;
+    this.store.setView(this.store.view.withFilters(next.filters));
+    if (next.saved) void this.settings?.updateToolSettings(next.saved).catch(() => undefined);
+  }
+
+  /** 用紙を変える。値は `A4:LANDSCAPE` の形。 */
+  private setPaper(value: string): void {
+    if (this.store.isEditingFileReadOnlySystemDefined()) return;
+    const [size, orientation] = value.split(":") as [PaperSize, PaperOrientation];
+    if (!(["A4", "A3", "A2"] as string[]).includes(size) ||
+        !(["LANDSCAPE", "PORTRAIT"] as string[]).includes(orientation)) return;
+    const paper = this.store.getDocument().paper;
+    if (size === paper.size && orientation === paper.orientation) return;
+    this.store.dispatch(new ChangePaperCommand(size, orientation));
   }
 
   /**
@@ -930,91 +950,34 @@ export class AppShell {
   }
 
   private bindPaperSelect(): void {
-    const onChange = (): void => {
-      if (this.store.isEditingFileReadOnlySystemDefined()) return;
-      const [size, orientation] = this.paperSelect.value.split(":") as [PaperSize, PaperOrientation];
-      if (!(["A4", "A3", "A2"] as string[]).includes(size) ||
-          !(["LANDSCAPE", "PORTRAIT"] as string[]).includes(orientation)) return;
-      const paper = this.store.getDocument().paper;
-      if (size === paper.size && orientation === paper.orientation) return;
-      this.store.dispatch(new ChangePaperCommand(size, orientation));
-    };
+    const onChange = (): void => this.setPaper(this.paperSelect.value);
     this.paperSelect.addEventListener("change", onChange);
     this.disposers.push(() => this.paperSelect.removeEventListener("change", onChange));
   }
 
-  /** 6C.1: toolbar display controls retain the existing DisplayFilters state. */
+  /** 6C.1: ツールバーの表示設定の部品。変更はメニューと同じ入口（`setDisplay`）を通す。 */
   private bindDisplayControls(): void {
-    const onColor = (): void => {
-      const f = this.store.view.filters;
-      this.store.setView(this.store.view.withFilters(f.withColorByRegion(this.filterColor.checked)));
+    const boxes: ReadonlyArray<[string, HTMLInputElement | null]> = [
+      ["colorByRegion", this.filterColor], ["signatureNames", this.filterSignature], ["emphasizeCellName", this.filterEmphasize],
+      ["activeOnly", this.filterActiveOnly], ["celltypeName", this.filterCelltypeName], ["statusSymbols", this.filterStatusSymbols],
+    ];
+    const selects: ReadonlyArray<[string, HTMLSelectElement | null]> = [["cellName", this.filterCellName], ["namespace", this.filterNamespace]];
+    const bind = (element: HTMLElement | null, onChange: () => void): void => {
+      element?.addEventListener("change", onChange);
+      this.disposers.push(() => element?.removeEventListener("change", onChange));
     };
-    const onSignature = (): void => {
-      const f = this.store.view.filters;
-      this.store.setView(this.store.view.withFilters(f.withShowSignatureNames(this.filterSignature.checked)));
-    };
-    const onEmphasize = (): void => {
-      const f = this.store.view.filters;
-      this.store.setView(this.store.view.withFilters(f.withEmphasizeCellName(this.filterEmphasize.checked)));
-    };
-    const onActiveOnly = (): void => {
-      if (!this.filterActiveOnly) return;
-      const f = this.store.view.filters;
-      this.store.setView(this.store.view.withFilters(f.withActiveOnly(this.filterActiveOnly.checked)));
-    };
-    const onCelltypeName = (): void => {
-      if (!this.filterCelltypeName) return;
-      const on = this.filterCelltypeName.checked;
-      this.store.setView(this.store.view.withFilters(this.store.view.filters.withShowCelltypeName(on)));
-      void this.settings?.updateToolSettings({ showCelltypeName: on }).catch(() => undefined);
-    };
-    const onCellName = (): void => {
-      if (!this.filterCellName) return;
-      const val = this.filterCellName.value;
-      if (val !== "show" && val !== "shorten" && val !== "hide") return;
-      this.store.setView(this.store.view.withFilters(this.store.view.filters.withCellNameDisplay(val)));
-      void this.settings?.updateToolSettings({ cellNameDisplay: val }).catch(() => undefined);
-    };
-    const onStatusSymbols = (): void => {
-      if (!this.filterStatusSymbols) return;
-      const on = this.filterStatusSymbols.checked;
-      this.store.setView(this.store.view.withFilters(this.store.view.filters.withShowStatusSymbols(on)));
-      void this.settings?.updateToolSettings({ showStatusSymbols: on }).catch(() => undefined);
-    };
-    const onNamespace = (): void => {
-      if (!this.filterNamespace) return;
-      const val = this.filterNamespace.value;
-      if (val !== "show" && val !== "dot") return;
-      this.store.setView(this.store.view.withFilters(this.store.view.filters.withNamespaceDisplay(val)));
-      void this.settings?.updateToolSettings({ namespaceDisplay: val }).catch(() => undefined);
-    };
-    this.filterColor.addEventListener("change", onColor);
-    this.filterSignature.addEventListener("change", onSignature);
-    this.filterEmphasize.addEventListener("change", onEmphasize);
-    this.filterActiveOnly?.addEventListener("change", onActiveOnly);
-    this.filterCelltypeName?.addEventListener("change", onCelltypeName);
-    this.filterCellName?.addEventListener("change", onCellName);
-    this.filterStatusSymbols?.addEventListener("change", onStatusSymbols);
-    this.filterNamespace?.addEventListener("change", onNamespace);
-    this.disposers.push(() => {
-      this.filterColor.removeEventListener("change", onColor);
-      this.filterSignature.removeEventListener("change", onSignature);
-      this.filterEmphasize.removeEventListener("change", onEmphasize);
-      this.filterActiveOnly?.removeEventListener("change", onActiveOnly);
-      this.filterCelltypeName?.removeEventListener("change", onCelltypeName);
-      this.filterCellName?.removeEventListener("change", onCellName);
-      this.filterStatusSymbols?.removeEventListener("change", onStatusSymbols);
-      this.filterNamespace?.removeEventListener("change", onNamespace);
-    });
+    for (const [name, box] of boxes) bind(box, () => this.setDisplay(name, box!.checked));
+    for (const [name, select] of selects) bind(select, () => this.setDisplay(name, select!.value));
   }
 
   private refreshToolbarState(): void {
-    this.setDisabled("[data-action='undo']", !this.store.canUndo);
-    this.setDisabled("[data-action='redo']", !this.store.canRedo);
+    const disabled = disabledActions(this.store);
+    for (const action of ["undo", "redo", "deleteCells", "alignTop", "alignLeft", "moveActiveToTop", "autoPlace", "autoPlaceAll", "generate", "copyTecsgenCommand"]) {
+      this.setDisabled(`[data-action='${action}']`, disabled.includes(action));
+    }
     const doc = this.store.getDocument();
     const cells = this.store.selection.cellIds;
     const deletable = deletableCellIds(doc, cells).length;
-    this.setDisabled("[data-action='deleteCells']", deletable === 0);
     if (cells.size === 1) {
       const cell = doc.getCell([...cells][0]!);
       const source = cell?.locale ?? this.store.filePath ?? "保存先未指定の主ファイル";
@@ -1033,28 +996,17 @@ export class AppShell {
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
     }
-    // 外部仕様7.3.2: 整列は複数選択で、実際に動くセルがあるときだけ有効。
-    this.setDisabled("[data-action='alignTop']", !canAlign(this.store, "top"));
-    this.setDisabled("[data-action='alignLeft']", !canAlign(this.store, "left"));
-    // 外部仕様7.3.x: 自動配置は、動かせる（編集できる）対象のセルがあるときだけ有効。
-    // 第6C章6C.4節: activeかつ編集可能なセルが1つ以上あるときだけ有効。
-    this.setDisabled("[data-action='moveActiveToTop']", !canMoveActiveToTop(this.store.getDocument()));
-    this.setDisabled("[data-action='autoPlace']", !canAutoPlace(this.store, "selection"));
-    this.setDisabled("[data-action='autoPlaceAll']", !canAutoPlace(this.store, "all"));
-    const canGenerate = this.store.filePath !== null && !this.store.isGenerating;
-    this.setDisabled("[data-action='generate']", !canGenerate);
-    this.setDisabled("[data-action='copyTecsgenCommand']", this.store.filePath === null);
     // 外部仕様3.2.1: スライダはボタン・ホイール・キーボードいずれのズーム変更にも追従する。
     this.zoomSlider.value = String(Math.round(this.store.view.zoom * 100));
     const paper = this.store.getDocument().paper;
     this.paperSelect.value = `${paper.size}:${paper.orientation}`;
-    this.paperSelect.disabled = this.store.isEditingFileReadOnlySystemDefined();
+    this.paperSelect.disabled = disabled.includes("paper");
     // 第6B章6B.6 / 第6C章6C.1: 表示制御バーのチェックは常に `DisplayFilters` の状態に従う。
     const filters = this.store.view.filters;
     this.filterColor.checked = filters.colorByRegion;
     this.filterSignature.checked = filters.showSignatureNames;
     this.filterEmphasize.checked = filters.emphasizeCellName;
-    this.filterEmphasize.disabled = filters.cellNameDisplay === "hide";
+    this.filterEmphasize.disabled = disabled.includes("emphasizeCellName");
     if (this.filterActiveOnly) this.filterActiveOnly.checked = filters.activeOnly;
     if (this.filterCelltypeName) this.filterCelltypeName.checked = filters.showCelltypeName;
     if (this.filterCellName) this.filterCellName.value = filters.cellNameDisplay;

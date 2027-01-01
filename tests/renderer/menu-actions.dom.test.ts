@@ -7,7 +7,7 @@ import { AppStore } from "../../src/renderer/app/store";
 import { SelectionState } from "../../src/renderer/render/view";
 import { CdlDocumentLoader } from "../../src/renderer/cdl/document-builder";
 import { buildMenuTemplate } from "../../src/main/menu";
-import { MENU_CHECKBOXES, MENU_SELECTS } from "../../src/renderer/app/menu-state";
+import { DISPLAY_CHOICES, DISPLAY_TOGGLES, readMenuState } from "../../src/renderer/app/menu-state";
 import type { MenuState } from "../../src/shared/ipc-types";
 import type { MenuItemConstructorOptions } from "electron";
 
@@ -111,12 +111,47 @@ describe("menu actions", () => {
     expect(store.getDocument().cellCount).toBe(2);
   });
 
-  it("ignores an item whose toolbar button is disabled", () => {
-    const { store, choose } = mount();
-    selectAll(store);
-    document.querySelector<HTMLButtonElement>("[data-action='deleteCells']")!.disabled = true;
-    choose("deleteCells");
-    expect(store.getDocument().cellCount).toBe(2);
+  it("ignores an item that the menu shows as disabled", () => {
+    const { store, tecsgen, state, choose } = mount();
+    expect(state().disabled).toContain("copyTecsgenCommand");
+    expect(store.filePath).toBeNull();
+    choose("copyTecsgenCommand:cmd");
+    expect(tecsgen.commandLine).not.toHaveBeenCalled();
+  });
+
+  // 内部仕様2C.9.1: 状態も条件もストアから求める。ツールバーの部品は、残っている間だけ突き合わせる。
+  it("derives the state from the store, without the toolbar, and agrees with its buttons", () => {
+    const { store, choose } = mount(source + regions);
+    const check = (): void => {
+      const state = readMenuState({ store, navigatorShown: false, diagnosticsShown: false, editingText: false, hasCelltype: false, hasDefinition: false });
+      for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("#toolbar button[data-action]"))) {
+        expect([button.dataset["action"], state.disabled.includes(button.dataset["action"]!)]).toEqual([button.dataset["action"], button.disabled]);
+      }
+      expect(state.disabled.includes("paper")).toBe(document.querySelector<HTMLSelectElement>("#paper-select")!.disabled);
+      expect(state.disabled.includes("emphasizeCellName")).toBe(document.querySelector<HTMLInputElement>("#filter-emphasize")!.disabled);
+    };
+    check();
+    selectAll(store); check();
+    choose("alignLeft"); check();
+    choose("deleteCells"); check();
+    choose("undo"); check();
+    choose("cellName:hide"); check();
+    store.markSaved("/project/main.cdl"); check();
+    store.setGenerating(true); check();
+  });
+
+  it("toggles each display setting, and saves only the ones that settings.json holds", () => {
+    const { store, settings, state, choose } = mount();
+    for (const name of Object.keys(DISPLAY_TOGGLES)) {
+      const before = state().checked.includes(name);
+      choose(name);
+      expect([name, state().checked.includes(name)]).toEqual([name, !before]);
+    }
+    expect(store.view.filters).toMatchObject({ colorByRegion: true, showSignatureNames: false, emphasizeCellName: true,
+      showCelltypeName: false, showStatusSymbols: false, activeOnly: true });
+    choose("namespace:dot"); choose("namespace:dot"); choose("cellName:unknown");
+    expect((settings.updateToolSettings.mock.calls as unknown[][]).flat())
+      .toEqual([{ showCelltypeName: false }, { showStatusSymbols: false }, { namespaceDisplay: "dot" }]);
   });
 
   it("copies the command for the chosen shell without changing the toolbar choice", async () => {
@@ -175,7 +210,7 @@ describe("menu actions", () => {
     expect(setState.mock.calls.length).toBe(calls);
   });
 
-  it("switches the display, the mode and the paper through the toolbar controls", () => {
+  it("switches the display, the mode and the paper", () => {
     const { store, settings, state, choose } = mount();
     choose("cellName:hide");
     expect(store.view.filters.cellNameDisplay).toBe("hide");
@@ -247,7 +282,7 @@ describe("menu actions", () => {
     const code = readFileSync(resolve(__dirname, "../../src/renderer/app/shell.ts"), "utf8");
     expect(sent.length).toBeGreaterThan(60);
     expect(sent.map((action) => action.split(":")[0]!)
-      .filter((name) => !(name in MENU_CHECKBOXES) && !(name in MENU_SELECTS) && !code.includes(`case "${name}":`))).toEqual([]);
+      .filter((name) => !(name in DISPLAY_TOGGLES) && !(name in DISPLAY_CHOICES) && !code.includes(`case "${name}":`))).toEqual([]);
   });
 });
 

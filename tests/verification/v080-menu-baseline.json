@@ -1,0 +1,1027 @@
+[
+ {
+  "step": "start",
+  "changes": {
+   "texts": "::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct",
+   "canvas": "f12cf03d15d2f854",
+   "status": {
+    "mode": "選択",
+    "zoom": "100%",
+    "region": "",
+    "selection": "",
+    "message": "",
+    "diag": "⚠ 0 エラー / 1 警告",
+    "file": "main.cdl"
+   },
+   "dialogs": [],
+   "focus": "",
+   "search": [
+    "",
+    ""
+   ],
+   "navigator": true,
+   "diagnostics": "種別該当箇所メッセージ操作警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。",
+   "legends": [
+    true,
+    "<div class=\"namespace-legend-title\">名前空間</div><div class=\"namespace-legend-item\" data-namespace=\"nX\"><span class=\"namespace-legend-name\">nX</span><button type=\"button\" class=\"namespace-files-btn\" data-namespace-files=\"nX\">使用されたファイル</button></div>",
+    ""
+   ],
+   "regions": "リージョン",
+   "saveTargets": "",
+   "calls": [],
+   "menu": [
+    "clear",
+    "openFileBrowser",
+    "save",
+    "saveAs",
+    "showSaveTargets",
+    "exportDiagram",
+    "-undo",
+    "-redo",
+    "cut",
+    "copy",
+    "paste",
+    "-deleteCells",
+    "selectAll",
+    "focusSearch",
+    "searchNext",
+    "searchPrev",
+    "mode:select *",
+    "mode:newCell",
+    "openCelltypes",
+    "celltypeDetails",
+    "-showDefinition",
+    "namespaceDetails:nX",
+    "-alignTop",
+    "-alignLeft",
+    "moveActiveToTop",
+    "-autoPlace",
+    "autoPlaceAll",
+    "paper:A4:LANDSCAPE *",
+    "paper:A4:PORTRAIT",
+    "paper:A3:LANDSCAPE",
+    "paper:A3:PORTRAIT",
+    "paper:A2:LANDSCAPE",
+    "paper:A2:PORTRAIT",
+    "setDefaultPaper",
+    "zoomIn",
+    "zoomOut",
+    "zoomReset",
+    "zoomTo:50",
+    "zoomTo:100",
+    "zoomTo:150",
+    "zoomTo:200",
+    "toggleGrid",
+    "toggleNavigator *",
+    "toggleDiagnostics *",
+    "cellName:show *",
+    "cellName:shorten",
+    "cellName:hide",
+    "namespace:show *",
+    "namespace:dot",
+    "celltypeName *",
+    "emphasizeCellName",
+    "statusSymbols *",
+    "signatureNames *",
+    "activeOnly",
+    "toggleConnectionFocus",
+    "colorByRegion",
+    "toggleRegionOutlineMode",
+    "toggleRegion:::nX *",
+    "toggleRegion:::rA *",
+    "toggleRegion:::rA::rB *",
+    "-showAllRegions",
+    "generate",
+    "copyTecsgenCommand:powershell7",
+    "copyTecsgenCommand:powershell5",
+    "copyTecsgenCommand:cmd",
+    "tecsgenSettings",
+    "cdlFileList",
+    "about"
+   ],
+   "settings": {},
+   "file": "4bfd980617d68cea"
+  }
+ },
+ {
+  "step": "undo",
+  "changes": []
+ },
+ {
+  "step": "redo",
+  "changes": []
+ },
+ {
+  "step": "deleteCells",
+  "changes": []
+ },
+ {
+  "step": "alignTop",
+  "changes": []
+ },
+ {
+  "step": "alignLeft",
+  "changes": []
+ },
+ {
+  "step": "autoPlace",
+  "changes": []
+ },
+ {
+  "step": "celltypeDetails",
+  "changes": [
+   "dialogs: [] → [\"セルタイプ詳細\"]"
+  ]
+ },
+ {
+  "step": "showDefinition",
+  "changes": [
+   "dialogs: [\"セルタイプ詳細\"] → []"
+  ]
+ },
+ {
+  "step": "showAllRegions",
+  "changes": []
+ },
+ {
+  "step": "click [data-cell-id=\"a1\"] .cell-rect",
+  "changes": [
+   "canvas: \"f12cf03d15d2f854\" → \"2f8f12f97910365e\"",
+   "status.region: \"\" → \"リージョン: ルート\"",
+   "status.selection: \"\" → \"<dir>\\\\main.cdl（編集可）\"",
+   "focus: \"\" → \"canvas\"",
+   "menu: [\"-deleteCells\",\"-showDefinition\",\"-autoPlace\"] → [\"deleteCells\",\"showDefinition\",\"autoPlace\"]"
+  ]
+ },
+ {
+  "step": "copy",
+  "changes": [
+   "focus: \"canvas\" → \"\"",
+   "calls: [] → [\"clipboard.writeText: cell tMain a1 {\\n};\"]"
+  ]
+ },
+ {
+  "step": "paste",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct\" → \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|Main|tMain\"",
+   "canvas: \"2f8f12f97910365e\" → \"ce8b2b6f5a7a2fe7\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "calls: [\"clipboard.writeText: cell tMain a1 {\\n};\"] → [\"clipboard.readText\"]",
+   "menu: [\"-undo\"] → [\"undo\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|Main|tMain\" → \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct\"",
+   "canvas: \"ce8b2b6f5a7a2fe7\" → \"2f8f12f97910365e\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "calls: [\"clipboard.readText\"] → []",
+   "menu: [\"undo\",\"-redo\"] → [\"-undo\",\"redo\"]"
+  ]
+ },
+ {
+  "step": "redo",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct\" → \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|Main|tMain\"",
+   "canvas: \"2f8f12f97910365e\" → \"ce8b2b6f5a7a2fe7\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"-undo\",\"redo\"] → [\"undo\",\"-redo\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|Main|tMain\" → \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct\"",
+   "canvas: \"ce8b2b6f5a7a2fe7\" → \"2f8f12f97910365e\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "menu: [\"undo\",\"-redo\"] → [\"-undo\",\"redo\"]"
+  ]
+ },
+ {
+  "step": "cut",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|a1|tMain|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct\" → \"locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|U\"",
+   "canvas: \"2f8f12f97910365e\" → \"445b7f7ca0179242\"",
+   "status.region: \"リージョン: ルート\" → \"\"",
+   "status.selection: \"<dir>\\\\main.cdl（編集可）\" → \"\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "calls: [] → [\"clipboard.writeText: cell tMain a1 {\\n};\"]",
+   "menu: [\"-undo\",\"redo\",\"deleteCells\",\"showDefinition\",\"autoPlace\"] → [\"undo\",\"-redo\",\"-deleteCells\",\"-showDefinition\",\"-autoPlace\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "texts: \"locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|U\" → \"::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\"",
+   "canvas: \"445b7f7ca0179242\" → \"df652bb0bff51710\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "calls: [\"clipboard.writeText: cell tMain a1 {\\n};\"] → []",
+   "menu: [\"undo\",\"-redo\"] → [\"-undo\",\"redo\"]"
+  ]
+ },
+ {
+  "step": "deleteCells",
+  "changes": []
+ },
+ {
+  "step": "undo",
+  "changes": []
+ },
+ {
+  "step": "click [data-cell-id=\"a1\"] .cell-rect",
+  "changes": [
+   "canvas: \"df652bb0bff51710\" → \"1a78edafcc49d5ca\"",
+   "status.region: \"\" → \"リージョン: ルート\"",
+   "status.selection: \"\" → \"<dir>\\\\main.cdl（編集可）\"",
+   "focus: \"\" → \"canvas\"",
+   "menu: [\"-deleteCells\",\"-showDefinition\",\"-autoPlace\"] → [\"deleteCells\",\"showDefinition\",\"autoPlace\"]"
+  ]
+ },
+ {
+  "step": "celltypeDetails",
+  "changes": [
+   "dialogs: [] → [\"セルタイプ詳細\"]",
+   "focus: \"canvas\" → \"\""
+  ]
+ },
+ {
+  "step": "showDefinition",
+  "changes": [
+   "dialogs: [\"セルタイプ詳細\"] → [\"セル定義ファイルウィンドウ\"]"
+  ]
+ },
+ {
+  "step": "click [data-cell-id=\"locked\"] .cell-rect",
+  "changes": [
+   "canvas: \"1a78edafcc49d5ca\" → \"8c410a08da983dc5\"",
+   "status.selection: \"<dir>\\\\main.cdl（編集可）\" → \"<dir>\\\\sys\\\\locked.cdl（閲覧専用・削除対象なし）\"",
+   "dialogs: [\"セル定義ファイルウィンドウ\"] → []",
+   "focus: \"\" → \"canvas\"",
+   "menu: [\"deleteCells\",\"autoPlace\"] → [\"-deleteCells\",\"-autoPlace\"]"
+  ]
+ },
+ {
+  "step": "deleteCells",
+  "changes": [
+   "focus: \"canvas\" → \"\""
+  ]
+ },
+ {
+  "step": "autoPlace",
+  "changes": []
+ },
+ {
+  "step": "selectAll",
+  "changes": [
+   "canvas: \"8c410a08da983dc5\" → \"63e60a178b0bcfef\"",
+   "status.region: \"リージョン: ルート\" → \"リージョン: 複数（4）\"",
+   "status.selection: \"<dir>\\\\sys\\\\locked.cdl（閲覧専用・削除対象なし）\" → \"選択 7 件（削除対象 6 件、対象外 1 件）\"",
+   "menu: [\"-deleteCells\",\"showDefinition\",\"-alignTop\",\"-alignLeft\",\"-autoPlace\"] → [\"deleteCells\",\"-showDefinition\",\"alignTop\",\"alignLeft\",\"autoPlace\"]"
+  ]
+ },
+ {
+  "step": "alignTop",
+  "changes": [
+   "canvas: \"63e60a178b0bcfef\" → \"43fb590e3656cdbe\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"-undo\",\"redo\",\"alignTop\"] → [\"undo\",\"-redo\",\"-alignTop\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "canvas: \"43fb590e3656cdbe\" → \"63e60a178b0bcfef\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "menu: [\"undo\",\"-redo\",\"-alignTop\"] → [\"-undo\",\"redo\",\"alignTop\"]"
+  ]
+ },
+ {
+  "step": "alignLeft",
+  "changes": [
+   "canvas: \"63e60a178b0bcfef\" → \"50675b955158d7c8\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"-undo\",\"redo\",\"alignLeft\"] → [\"undo\",\"-redo\",\"-alignLeft\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "canvas: \"50675b955158d7c8\" → \"63e60a178b0bcfef\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "menu: [\"undo\",\"-redo\",\"-alignLeft\"] → [\"-undo\",\"redo\",\"alignLeft\"]"
+  ]
+ },
+ {
+  "step": "autoPlace",
+  "changes": [
+   "canvas: \"63e60a178b0bcfef\" → \"237020d14aa81cc6\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"-undo\",\"redo\"] → [\"undo\",\"-redo\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "canvas: \"237020d14aa81cc6\" → \"63e60a178b0bcfef\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "menu: [\"undo\",\"-redo\"] → [\"-undo\",\"redo\"]"
+  ]
+ },
+ {
+  "step": "autoPlaceAll",
+  "changes": [
+   "canvas: \"63e60a178b0bcfef\" → \"237020d14aa81cc6\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"-undo\",\"redo\"] → [\"undo\",\"-redo\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "canvas: \"237020d14aa81cc6\" → \"63e60a178b0bcfef\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "menu: [\"undo\",\"-redo\"] → [\"-undo\",\"redo\"]"
+  ]
+ },
+ {
+  "step": "moveActiveToTop",
+  "changes": [
+   "canvas: \"63e60a178b0bcfef\" → \"41b249a84185b6c7\"",
+   "status.message: \"\" → \"アクティブなセル 1 個を最上段へ移動しました\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"-undo\",\"redo\"] → [\"undo\",\"-redo\"]"
+  ]
+ },
+ {
+  "step": "undo",
+  "changes": [
+   "canvas: \"41b249a84185b6c7\" → \"63e60a178b0bcfef\"",
+   "status.message: \"アクティブなセル 1 個を最上段へ移動しました\" → \"\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "menu: [\"undo\",\"-redo\"] → [\"-undo\",\"redo\"]"
+  ]
+ },
+ {
+  "step": "mode:newCell",
+  "changes": [
+   "status.mode: \"選択\" → \"セル新規作成\"",
+   "menu: [\"mode:select *\",\"mode:newCell\"] → [\"mode:select\",\"mode:newCell *\"]"
+  ]
+ },
+ {
+  "step": "mode:select",
+  "changes": [
+   "status.mode: \"セル新規作成\" → \"選択\"",
+   "menu: [\"mode:select\",\"mode:newCell *\"] → [\"mode:select *\",\"mode:newCell\"]"
+  ]
+ },
+ {
+  "step": "openCelltypes",
+  "changes": [
+   "dialogs: [] → [\"セルタイプ一覧\"]"
+  ]
+ },
+ {
+  "step": "namespaceDetails:nX",
+  "changes": [
+   "dialogs: [\"セルタイプ一覧\"] → [\"名前空間詳細: nX\"]"
+  ]
+ },
+ {
+  "step": "focusSearch",
+  "changes": [
+   "dialogs: [\"名前空間詳細: nX\"] → []",
+   "focus: \"\" → \"search-input\"",
+   "menu: [\"-undo\"] → [\"undo\"]"
+  ]
+ },
+ {
+  "step": "type a",
+  "changes": [
+   "canvas: \"63e60a178b0bcfef\" → \"73e1c63a042a7519\"",
+   "search: [\"\",\"\"] → [\"7件\",\"a1inNamespaceaCellNameLongEnoughToBeShortenedinAinneractact.cC → a1.eE\"]"
+  ]
+ },
+ {
+  "step": "searchNext",
+  "changes": [
+   "canvas: \"73e1c63a042a7519\" → \"dcef4a6fa2eac9aa\"",
+   "status.region: \"リージョン: 複数（4）\" → \"リージョン: ルート\"",
+   "status.selection: \"選択 7 件（削除対象 6 件、対象外 1 件）\" → \"<dir>\\\\main.cdl（編集可）\"",
+   "menu: [\"-showDefinition\",\"alignTop\",\"alignLeft\"] → [\"showDefinition\",\"-alignTop\",\"-alignLeft\"]"
+  ]
+ },
+ {
+  "step": "searchNext",
+  "changes": [
+   "canvas: \"dcef4a6fa2eac9aa\" → \"b7d9ad8a4c50f6a5\"",
+   "status.region: \"リージョン: ルート\" → \"リージョン: ::nX\""
+  ]
+ },
+ {
+  "step": "searchPrev",
+  "changes": [
+   "canvas: \"b7d9ad8a4c50f6a5\" → \"dcef4a6fa2eac9aa\"",
+   "status.region: \"リージョン: ::nX\" → \"リージョン: ルート\""
+  ]
+ },
+ {
+  "step": "type ",
+  "changes": [
+   "canvas: \"dcef4a6fa2eac9aa\" → \"1a78edafcc49d5ca\"",
+   "search: [\"7件\",\"a1inNamespaceaCellNameLongEnoughToBeShortenedinAinneractact.cC → a1.eE\"] → [\"\",\"\"]"
+  ]
+ },
+ {
+  "step": "zoomIn",
+  "changes": [
+   "canvas: \"1a78edafcc49d5ca\" → \"74b9eb9a80d67a5d\"",
+   "status.zoom: \"100%\" → \"105%\"",
+   "focus: \"search-input\" → \"\"",
+   "menu: [\"undo\"] → [\"-undo\"]"
+  ]
+ },
+ {
+  "step": "zoomOut",
+  "changes": [
+   "canvas: \"74b9eb9a80d67a5d\" → \"1a78edafcc49d5ca\"",
+   "status.zoom: \"105%\" → \"100%\""
+  ]
+ },
+ {
+  "step": "zoomOut",
+  "changes": [
+   "canvas: \"1a78edafcc49d5ca\" → \"81c55f1221f1a259\"",
+   "status.zoom: \"100%\" → \"95%\""
+  ]
+ },
+ {
+  "step": "zoomReset",
+  "changes": [
+   "canvas: \"81c55f1221f1a259\" → \"1a78edafcc49d5ca\"",
+   "status.zoom: \"95%\" → \"100%\""
+  ]
+ },
+ {
+  "step": "zoomTo:50",
+  "changes": [
+   "canvas: \"1a78edafcc49d5ca\" → \"88bb6a311c8a3846\"",
+   "status.zoom: \"100%\" → \"50%\"",
+   "navigator: true → false",
+   "menu: [\"toggleNavigator *\"] → [\"toggleNavigator\"]"
+  ]
+ },
+ {
+  "step": "zoomTo:100",
+  "changes": [
+   "canvas: \"88bb6a311c8a3846\" → \"1a78edafcc49d5ca\"",
+   "status.zoom: \"50%\" → \"100%\"",
+   "navigator: false → true",
+   "menu: [\"toggleNavigator\"] → [\"toggleNavigator *\"]"
+  ]
+ },
+ {
+  "step": "zoomTo:150",
+  "changes": [
+   "canvas: \"1a78edafcc49d5ca\" → \"9999ebf5898989b4\"",
+   "status.zoom: \"100%\" → \"150%\""
+  ]
+ },
+ {
+  "step": "zoomTo:200",
+  "changes": [
+   "canvas: \"9999ebf5898989b4\" → \"5000f9a951bdbf7c\"",
+   "status.zoom: \"150%\" → \"200%\""
+  ]
+ },
+ {
+  "step": "zoomTo:100",
+  "changes": [
+   "canvas: \"5000f9a951bdbf7c\" → \"1a78edafcc49d5ca\"",
+   "status.zoom: \"200%\" → \"100%\""
+  ]
+ },
+ {
+  "step": "toggleGrid",
+  "changes": [
+   "canvas: \"1a78edafcc49d5ca\" → \"306293061a8f85f2\"",
+   "menu: [\"toggleGrid\"] → [\"toggleGrid *\"]"
+  ]
+ },
+ {
+  "step": "toggleNavigator",
+  "changes": [
+   "navigator: true → false",
+   "menu: [\"toggleNavigator *\"] → [\"toggleNavigator\"]"
+  ]
+ },
+ {
+  "step": "celltypeName",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\" → \"::sMain|locked|RO|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\"",
+   "canvas: \"306293061a8f85f2\" → \"d6862b731067af7b\"",
+   "menu: [\"celltypeName *\"] → [\"celltypeName\"]",
+   "settings.showCelltypeName: undefined → false"
+  ]
+ },
+ {
+  "step": "emphasizeCellName",
+  "changes": [
+   "canvas: \"d6862b731067af7b\" → \"05a2d4ecf39856fa\"",
+   "menu: [\"emphasizeCellName\"] → [\"emphasizeCellName *\"]"
+  ]
+ },
+ {
+  "step": "statusSymbols",
+  "changes": [
+   "texts: \"::sMain|locked|RO|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\" → \"::sMain|locked|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\"",
+   "canvas: \"05a2d4ecf39856fa\" → \"144736397910fe56\"",
+   "legends: [true] → [false]",
+   "menu: [\"statusSymbols *\"] → [\"statusSymbols\"]",
+   "settings.showStatusSymbols: undefined → false"
+  ]
+ },
+ {
+  "step": "signatureNames",
+  "changes": [
+   "texts: \"::sMain|locked|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\" → \"locked|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\"",
+   "canvas: \"144736397910fe56\" → \"2cad793b9e505d62\"",
+   "menu: [\"signatureNames *\"] → [\"signatureNames\"]"
+  ]
+ },
+ {
+  "step": "activeOnly",
+  "changes": [
+   "canvas: \"2cad793b9e505d62\" → \"4748018742814f88\"",
+   "menu: [\"activeOnly\"] → [\"activeOnly *\"]"
+  ]
+ },
+ {
+  "step": "toggleConnectionFocus",
+  "changes": [
+   "menu: [\"toggleConnectionFocus\"] → [\"toggleConnectionFocus *\"]"
+  ]
+ },
+ {
+  "step": "colorByRegion",
+  "changes": [
+   "canvas: \"4748018742814f88\" → \"31b030b2599ce40a\"",
+   "legends: [\"\"] → [\"<div class=\\\"legend-item\\\" data-region-id=\\\"::nX\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(225, 87, 89);\\\"></span><span>::nX</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(156, 117, 95);\\\"></span><span>::rA</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA::rB\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(118, 183, 178);\\\"></span><span>::rA::rB</span></div>\"]",
+   "menu: [\"colorByRegion\"] → [\"colorByRegion *\"]"
+  ]
+ },
+ {
+  "step": "toggleRegionOutlineMode",
+  "changes": [
+   "canvas: \"31b030b2599ce40a\" → \"5c2a8c846781e663\"",
+   "menu: [\"toggleRegionOutlineMode\"] → [\"toggleRegionOutlineMode *\"]"
+  ]
+ },
+ {
+  "step": "toggleDiagnostics",
+  "changes": [
+   "diagnostics: \"種別該当箇所メッセージ操作警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\" → null",
+   "menu: [\"toggleDiagnostics *\"] → [\"toggleDiagnostics\"]"
+  ]
+ },
+ {
+  "step": "toggleGrid",
+  "changes": [
+   "canvas: \"5c2a8c846781e663\" → \"825a5a548276fb4f\"",
+   "menu: [\"toggleGrid *\"] → [\"toggleGrid\"]"
+  ]
+ },
+ {
+  "step": "toggleNavigator",
+  "changes": [
+   "navigator: false → true",
+   "menu: [\"toggleNavigator\"] → [\"toggleNavigator *\"]"
+  ]
+ },
+ {
+  "step": "celltypeName",
+  "changes": [
+   "menu: [\"celltypeName\"] → [\"celltypeName *\"]",
+   "settings.showCelltypeName: false → true"
+  ]
+ },
+ {
+  "step": "emphasizeCellName",
+  "changes": [
+   "texts: \"locked|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\" → \"locked|tLocked|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\"",
+   "canvas: \"825a5a548276fb4f\" → \"0064728897dfd3ca\"",
+   "menu: [\"emphasizeCellName *\"] → [\"emphasizeCellName\"]"
+  ]
+ },
+ {
+  "step": "statusSymbols",
+  "changes": [
+   "texts: \"locked|tLocked|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\" → \"locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\"",
+   "canvas: \"0064728897dfd3ca\" → \"73475c905a57888e\"",
+   "legends: [false] → [true]",
+   "menu: [\"statusSymbols\"] → [\"statusSymbols *\"]",
+   "settings.showStatusSymbols: false → true"
+  ]
+ },
+ {
+  "step": "signatureNames",
+  "changes": [
+   "menu: [\"signatureNames\"] → [\"signatureNames *\"]"
+  ]
+ },
+ {
+  "step": "activeOnly",
+  "changes": [
+   "texts: \"locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\" → \"nX|rA|rB|::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\"",
+   "canvas: \"73475c905a57888e\" → \"6d55090820950bce\"",
+   "menu: [\"activeOnly *\"] → [\"activeOnly\"]"
+  ]
+ },
+ {
+  "step": "toggleConnectionFocus",
+  "changes": [
+   "menu: [\"toggleConnectionFocus *\"] → [\"toggleConnectionFocus\"]"
+  ]
+ },
+ {
+  "step": "colorByRegion",
+  "changes": [
+   "canvas: \"6d55090820950bce\" → \"f2db7002ad6553f6\"",
+   "menu: [\"colorByRegion *\"] → [\"colorByRegion\"]"
+  ]
+ },
+ {
+  "step": "toggleRegionOutlineMode",
+  "changes": [
+   "texts: \"nX|rA|rB|::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\" → \"::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\"",
+   "canvas: \"f2db7002ad6553f6\" → \"a48de82ac728c730\"",
+   "legends: [\"<div class=\\\"legend-item\\\" data-region-id=\\\"::nX\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(225, 87, 89);\\\"></span><span>::nX</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(156, 117, 95);\\\"></span><span>::rA</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA::rB\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(118, 183, 178);\\\"></span><span>::rA::rB</span></div>\"] → [\"\"]",
+   "menu: [\"toggleRegionOutlineMode *\"] → [\"toggleRegionOutlineMode\"]"
+  ]
+ },
+ {
+  "step": "toggleDiagnostics",
+  "changes": [
+   "diagnostics: null → \"種別該当箇所メッセージ操作警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\"",
+   "menu: [\"toggleDiagnostics\"] → [\"toggleDiagnostics *\"]"
+  ]
+ },
+ {
+  "step": "click [data-cell-id=\"act\"] .port-symbol",
+  "changes": [
+   "status.message: \"\" → \"この呼び口は結合済みです。Shift+クリックで選択、結合を削除するには結合を選択して Delete\"",
+   "focus: \"\" → \"canvas\""
+  ]
+ },
+ {
+  "step": "toggleConnectionFocus",
+  "changes": [
+   "status.message: \"この呼び口は結合済みです。Shift+クリックで選択、結合を削除するには結合を選択して Delete\" → \"\"",
+   "focus: \"canvas\" → \"\"",
+   "menu: [\"toggleConnectionFocus\"] → [\"toggleConnectionFocus *\"]"
+  ]
+ },
+ {
+  "step": "toggleConnectionFocus",
+  "changes": [
+   "menu: [\"toggleConnectionFocus *\"] → [\"toggleConnectionFocus\"]"
+  ]
+ },
+ {
+  "step": "cellName:shorten",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\" → \"::sMain|locked|tLocked|RO|in--ce|tX|aC--ed|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\"",
+   "canvas: \"a48de82ac728c730\" → \"de5c3ab801300d9f\"",
+   "menu: [\"cellName:show *\",\"cellName:shorten\"] → [\"cellName:show\",\"cellName:shorten *\"]",
+   "settings.cellNameDisplay: undefined → \"shorten\""
+  ]
+ },
+ {
+  "step": "cellName:hide",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|in--ce|tX|aC--ed|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\" → \"::sMain|tLocked|RO|tX|tMain|tMain|tX|tAct|tMain\"",
+   "canvas: \"de5c3ab801300d9f\" → \"d5ee06f72b6d211f\"",
+   "menu: [\"cellName:shorten *\",\"cellName:hide\",\"emphasizeCellName\"] → [\"cellName:shorten\",\"cellName:hide *\",\"-emphasizeCellName\"]",
+   "settings.cellNameDisplay: \"shorten\" → \"hide\""
+  ]
+ },
+ {
+  "step": "emphasizeCellName",
+  "changes": []
+ },
+ {
+  "step": "cellName:show",
+  "changes": [
+   "texts: \"::sMain|tLocked|RO|tX|tMain|tMain|tX|tAct|tMain\" → \"::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\"",
+   "canvas: \"d5ee06f72b6d211f\" → \"a48de82ac728c730\"",
+   "menu: [\"cellName:show\",\"cellName:hide *\",\"-emphasizeCellName\"] → [\"cellName:show *\",\"cellName:hide\",\"emphasizeCellName\"]",
+   "settings.cellNameDisplay: \"hide\" → \"show\""
+  ]
+ },
+ {
+  "step": "namespace:dot",
+  "changes": [
+   "legends: [\"<div class=\\\"namespace-legend-title\\\">名前空間</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"] → [\"<div class=\\\"namespace-legend-title\\\">名前空間（● 代替中）</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">● nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"]",
+   "menu: [\"namespace:show *\",\"namespace:dot\"] → [\"namespace:show\",\"namespace:dot *\"]",
+   "settings.namespaceDisplay: undefined → \"dot\""
+  ]
+ },
+ {
+  "step": "namespace:show",
+  "changes": [
+   "legends: [\"<div class=\\\"namespace-legend-title\\\">名前空間（● 代替中）</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">● nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"] → [\"<div class=\\\"namespace-legend-title\\\">名前空間</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"]",
+   "menu: [\"namespace:show\",\"namespace:dot *\"] → [\"namespace:show *\",\"namespace:dot\"]",
+   "settings.namespaceDisplay: \"dot\" → \"show\""
+  ]
+ },
+ {
+  "step": "toggleRegion:::rA",
+  "changes": [
+   "canvas: \"a48de82ac728c730\" → \"ff960d4b223f626f\"",
+   "regions: \"リージョン\" → \"リージョン（1件非表示）\"",
+   "menu: [\"toggleRegion:::rA *\",\"toggleRegion:::rA::rB *\",\"-showAllRegions\"] → [\"toggleRegion:::rA\",\"-toggleRegion:::rA::rB\",\"showAllRegions\"]"
+  ]
+ },
+ {
+  "step": "toggleRegion:::rA::rB",
+  "changes": []
+ },
+ {
+  "step": "toggleRegion:::rA",
+  "changes": [
+   "canvas: \"ff960d4b223f626f\" → \"a48de82ac728c730\"",
+   "regions: \"リージョン（1件非表示）\" → \"リージョン\"",
+   "menu: [\"toggleRegion:::rA\",\"-toggleRegion:::rA::rB\",\"showAllRegions\"] → [\"toggleRegion:::rA *\",\"toggleRegion:::rA::rB *\",\"-showAllRegions\"]"
+  ]
+ },
+ {
+  "step": "toggleRegion:::rA::rB",
+  "changes": [
+   "canvas: \"a48de82ac728c730\" → \"a6fb2ef101257f3d\"",
+   "regions: \"リージョン\" → \"リージョン（1件非表示）\"",
+   "menu: [\"toggleRegion:::rA::rB *\",\"-showAllRegions\"] → [\"toggleRegion:::rA::rB\",\"showAllRegions\"]"
+  ]
+ },
+ {
+  "step": "toggleRegion:::nX",
+  "changes": [
+   "canvas: \"a6fb2ef101257f3d\" → \"1c1e5d174ff6bb03\"",
+   "regions: \"リージョン（1件非表示）\" → \"リージョン（2件非表示）\"",
+   "menu: [\"toggleRegion:::nX *\"] → [\"toggleRegion:::nX\"]"
+  ]
+ },
+ {
+  "step": "showAllRegions",
+  "changes": [
+   "canvas: \"1c1e5d174ff6bb03\" → \"a48de82ac728c730\"",
+   "regions: \"リージョン（2件非表示）\" → \"リージョン\"",
+   "menu: [\"toggleRegion:::nX\",\"toggleRegion:::rA::rB\",\"showAllRegions\"] → [\"toggleRegion:::nX *\",\"toggleRegion:::rA::rB *\",\"-showAllRegions\"]"
+  ]
+ },
+ {
+  "step": "paper:A4:PORTRAIT",
+  "changes": [
+   "canvas: \"a48de82ac728c730\" → \"347e810f7802c019\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"-undo\",\"redo\",\"paper:A4:LANDSCAPE *\",\"paper:A4:PORTRAIT\"] → [\"undo\",\"-redo\",\"paper:A4:LANDSCAPE\",\"paper:A4:PORTRAIT *\"]"
+  ]
+ },
+ {
+  "step": "paper:A3:LANDSCAPE",
+  "changes": [
+   "canvas: \"347e810f7802c019\" → \"f0ccc8115f545e58\"",
+   "menu: [\"paper:A4:PORTRAIT *\",\"paper:A3:LANDSCAPE\"] → [\"paper:A4:PORTRAIT\",\"paper:A3:LANDSCAPE *\"]"
+  ]
+ },
+ {
+  "step": "paper:A3:PORTRAIT",
+  "changes": [
+   "canvas: \"f0ccc8115f545e58\" → \"ad1fb916336950ea\"",
+   "menu: [\"paper:A3:LANDSCAPE *\",\"paper:A3:PORTRAIT\"] → [\"paper:A3:LANDSCAPE\",\"paper:A3:PORTRAIT *\"]"
+  ]
+ },
+ {
+  "step": "paper:A2:LANDSCAPE",
+  "changes": [
+   "canvas: \"ad1fb916336950ea\" → \"18d1a969cf6198f5\"",
+   "menu: [\"paper:A3:PORTRAIT *\",\"paper:A2:LANDSCAPE\"] → [\"paper:A3:PORTRAIT\",\"paper:A2:LANDSCAPE *\"]"
+  ]
+ },
+ {
+  "step": "paper:A2:PORTRAIT",
+  "changes": [
+   "canvas: \"18d1a969cf6198f5\" → \"026fa74f9c7dd3bc\"",
+   "menu: [\"paper:A2:LANDSCAPE *\",\"paper:A2:PORTRAIT\"] → [\"paper:A2:LANDSCAPE\",\"paper:A2:PORTRAIT *\"]"
+  ]
+ },
+ {
+  "step": "paper:A4:LANDSCAPE",
+  "changes": [
+   "canvas: \"026fa74f9c7dd3bc\" → \"a48de82ac728c730\"",
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "menu: [\"paper:A4:LANDSCAPE\",\"paper:A2:PORTRAIT *\"] → [\"paper:A4:LANDSCAPE *\",\"paper:A2:PORTRAIT\"]"
+  ]
+ },
+ {
+  "step": "paper:A4:LANDSCAPE",
+  "changes": []
+ },
+ {
+  "step": "paper:A3:LANDSCAPE",
+  "changes": [
+   "canvas: \"a48de82ac728c730\" → \"f0ccc8115f545e58\"",
+   "status.file: \"main.cdl\" → \"main.cdl ● 未保存の変更\"",
+   "menu: [\"paper:A4:LANDSCAPE *\",\"paper:A3:LANDSCAPE\"] → [\"paper:A4:LANDSCAPE\",\"paper:A3:LANDSCAPE *\"]"
+  ]
+ },
+ {
+  "step": "setDefaultPaper",
+  "changes": [
+   "status.message: \"\" → \"新規作成時の既定用紙を A3 横 に設定しました\"",
+   "settings.defaultPaperSize: undefined → \"A3\"",
+   "settings.defaultPaperOrientation: undefined → \"LANDSCAPE\""
+  ]
+ },
+ {
+  "step": "showSaveTargets",
+  "changes": [
+   "status.message: \"新規作成時の既定用紙を A3 横 に設定しました\" → \"\"",
+   "saveTargets: \"\" → \"主ファイル → <dir>\\\\main.cdl\""
+  ]
+ },
+ {
+  "step": "openFileBrowser",
+  "changes": [
+   "dialogs: [] → [\"ファイル\"]",
+   "saveTargets: \"主ファイル → <dir>\\\\main.cdl\" → \"\""
+  ]
+ },
+ {
+  "step": "exportDiagram",
+  "changes": [
+   "dialogs: [\"ファイル\"] → [\"export\"]",
+   "focus: \"\" → \"export-format\""
+  ]
+ },
+ {
+  "step": "saveAs",
+  "changes": [
+   "dialogs: [\"export\"] → []",
+   "focus: \"export-format\" → \"\"",
+   "calls: [] → [\"showSaveDialog\"]"
+  ]
+ },
+ {
+  "step": "save",
+  "changes": [
+   "status.file: \"main.cdl ● 未保存の変更\" → \"main.cdl\"",
+   "calls: [\"showSaveDialog\"] → []",
+   "file: \"4bfd980617d68cea\" → \"67b8ed95f171147c\""
+  ]
+ },
+ {
+  "step": "showSaveTargets",
+  "changes": [
+   "saveTargets: \"\" → \"変更のあるファイルはありません\""
+  ]
+ },
+ {
+  "step": "generate",
+  "changes": [
+   "status.diag: \"⚠ 0 エラー / 1 警告\" → \"⚠ 1 エラー / 1 警告\"",
+   "diagnostics: \"種別該当箇所メッセージ操作警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\" → \"種別該当箇所メッセージ操作エラー [E-TECSGEN-NOT-FOUND]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\"",
+   "saveTargets: \"変更のあるファイルはありません\" → \"\""
+  ]
+ },
+ {
+  "step": "copyTecsgenCommand:powershell7",
+  "changes": [
+   "status.diag: \"⚠ 1 エラー / 1 警告\" → \"⚠ 2 エラー / 1 警告\"",
+   "diagnostics: \"種別該当箇所メッセージ操作エラー [E-TECSGEN-NOT-FOUND]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\" → \"種別該当箇所メッセージ操作エラー [E-TECSGEN-NOT-FOUND]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。エラー [E-ACTION-FAILED]—操作「copyTecsgenCommand」に失敗しました（Error invoking remote method 'tecsgen:commandLine': Error: 有効なtecsgen起動コマンドがありません。）移動先なし図要素とソース位置の情報がありません。警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\""
+  ]
+ },
+ {
+  "step": "copyTecsgenCommand:powershell5",
+  "changes": []
+ },
+ {
+  "step": "copyTecsgenCommand:cmd",
+  "changes": []
+ },
+ {
+  "step": "tecsgenSettings",
+  "changes": [
+   "dialogs: [] → [\"情報\"]",
+   "focus: \"\" → \"information-tecsgen-path\"",
+   "menu: [\"-redo\"] → [\"redo\"]"
+  ]
+ },
+ {
+  "step": "cdlFileList",
+  "changes": [
+   "focus: \"information-tecsgen-path\" → \"cdl-list-root\""
+  ]
+ },
+ {
+  "step": "about",
+  "changes": [
+   "focus: \"cdl-list-root\" → \"\"",
+   "menu: [\"redo\"] → [\"-redo\"]"
+  ]
+ },
+ {
+  "step": "openLogs",
+  "changes": [
+   "dialogs: [\"情報\"] → []",
+   "calls: [] → [\"shell.openPath: <dir>\\\\tecscde-dt-el\\\\logs\"]"
+  ]
+ },
+ {
+  "step": "celltypeName",
+  "changes": [
+   "texts: \"::sMain|locked|tLocked|RO|inNamespace|tX|aCellNameLongEnoughToBeShortened|tMain|inA|tMain|inner|tX|act|tAct|a1|tMain\" → \"::sMain|locked|RO|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\"",
+   "canvas: \"f0ccc8115f545e58\" → \"078c073deb074ee7\"",
+   "calls: [\"shell.openPath: <dir>\\\\tecscde-dt-el\\\\logs\"] → []",
+   "menu: [\"celltypeName *\"] → [\"celltypeName\"]",
+   "settings.showCelltypeName: true → false"
+  ]
+ },
+ {
+  "step": "cellName:shorten",
+  "changes": [
+   "texts: \"::sMain|locked|RO|inNamespace|aCellNameLongEnoughToBeShortened|inA|inner|act|a1\" → \"::sMain|locked|RO|in--ce|aC--ed|inA|inner|act|a1\"",
+   "canvas: \"078c073deb074ee7\" → \"39af35f2e3f4c5b4\"",
+   "menu: [\"cellName:show *\",\"cellName:shorten\"] → [\"cellName:show\",\"cellName:shorten *\"]",
+   "settings.cellNameDisplay: \"show\" → \"shorten\""
+  ]
+ },
+ {
+  "step": "statusSymbols",
+  "changes": [
+   "texts: \"::sMain|locked|RO|in--ce|aC--ed|inA|inner|act|a1\" → \"::sMain|locked|in--ce|aC--ed|inA|inner|act|a1\"",
+   "canvas: \"39af35f2e3f4c5b4\" → \"81fe6b3c978e1aaf\"",
+   "legends: [true] → [false]",
+   "menu: [\"statusSymbols *\"] → [\"statusSymbols\"]",
+   "settings.showStatusSymbols: true → false"
+  ]
+ },
+ {
+  "step": "namespace:dot",
+  "changes": [
+   "legends: [\"<div class=\\\"namespace-legend-title\\\">名前空間</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"] → [\"<div class=\\\"namespace-legend-title\\\">名前空間（● 代替中）</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">● nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"]",
+   "menu: [\"namespace:show *\",\"namespace:dot\"] → [\"namespace:show\",\"namespace:dot *\"]",
+   "settings.namespaceDisplay: \"show\" → \"dot\""
+  ]
+ },
+ {
+  "step": "colorByRegion",
+  "changes": [
+   "canvas: \"81fe6b3c978e1aaf\" → \"28eca26bd6f2a30d\"",
+   "legends: [\"\"] → [\"<div class=\\\"legend-item\\\" data-region-id=\\\"::nX\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(225, 87, 89);\\\"></span><span>::nX</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(156, 117, 95);\\\"></span><span>::rA</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA::rB\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(118, 183, 178);\\\"></span><span>::rA::rB</span></div>\"]",
+   "menu: [\"colorByRegion\"] → [\"colorByRegion *\"]"
+  ]
+ },
+ {
+  "step": "activeOnly",
+  "changes": [
+   "texts: \"::sMain|locked|in--ce|aC--ed|inA|inner|act|a1\" → \"locked|in--ce|aC--ed|inA|inner|act|a1\"",
+   "canvas: \"28eca26bd6f2a30d\" → \"2977c111069b9316\"",
+   "menu: [\"activeOnly\"] → [\"activeOnly *\"]"
+  ]
+ },
+ {
+  "step": "clear",
+  "changes": [
+   "texts: \"locked|in--ce|aC--ed|inA|inner|act|a1\" → \"locked|tLocked|RO\"",
+   "canvas: \"2977c111069b9316\" → \"d07ed1a3c81ed26f\"",
+   "status.region: \"リージョン: ルート\" → \"\"",
+   "status.selection: \"<dir>\\\\main.cdl（編集可）\" → \"\"",
+   "status.diag: \"⚠ 2 エラー / 1 警告\" → \"\"",
+   "status.file: \"main.cdl\" → \"(未保存)\"",
+   "diagnostics: \"種別該当箇所メッセージ操作エラー [E-TECSGEN-NOT-FOUND]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。エラー [E-ACTION-FAILED]—操作「copyTecsgenCommand」に失敗しました（Error invoking remote method 'tecsgen:commandLine': Error: 有効なtecsgen起動コマンドがありません。）移動先なし図要素とソース位置の情報がありません。警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\" → null",
+   "legends: [false,\"<div class=\\\"namespace-legend-title\\\">名前空間（● 代替中）</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">● nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\",\"<div class=\\\"legend-item\\\" data-region-id=\\\"::nX\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(225, 87, 89);\\\"></span><span>::nX</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(156, 117, 95);\\\"></span><span>::rA</span></div><div class=\\\"legend-item\\\" data-region-id=\\\"::rA::rB\\\"><span class=\\\"region-swatch\\\" style=\\\"background: rgb(118, 183, 178);\\\"></span><span>::rA::rB</span></div>\"] → [true,\"\",\"\"]",
+   "menu: [\"undo\",\"deleteCells\",\"showDefinition\",\"namespaceDetails:nX\",\"moveActiveToTop\",\"autoPlace\",\"autoPlaceAll\",\"toggleDiagnostics *\",\"cellName:show\",\"cellName:shorten *\",\"namespace:show\",\"namespace:dot *\",\"celltypeName\",\"statusSymbols\",\"activeOnly *\",\"colorByRegion *\",\"generate\",\"copyTecsgenCommand:powershell7\",\"copyTecsgenCommand:powershell5\",\"copyTecsgenCommand:cmd\"] → [\"-undo\",\"-deleteCells\",\"-showDefinition\",\"-moveActiveToTop\",\"-autoPlace\",\"-autoPlaceAll\",\"-toggleDiagnostics\",\"cellName:show *\",\"cellName:shorten\",\"namespace:show *\",\"namespace:dot\",\"celltypeName *\",\"statusSymbols *\",\"activeOnly\",\"colorByRegion\",\"-generate\",\"-copyTecsgenCommand:powershell7\",\"-copyTecsgenCommand:powershell5\",\"-copyTecsgenCommand:cmd\"]"
+  ]
+ },
+ {
+  "step": "generate",
+  "changes": []
+ },
+ {
+  "step": "copyTecsgenCommand:cmd",
+  "changes": []
+ },
+ {
+  "step": "restart",
+  "changes": [
+   "texts: \"locked|tLocked|RO\" → \"::sMain|locked|tLocked|RO|inNamespace|tX|inner|tX|inA|tMain|a1|tMain|aCellNameLongEnoughToBeShortened|tMain|act|tAct\"",
+   "canvas: \"d07ed1a3c81ed26f\" → \"d13cbe6135d8d98c\"",
+   "status.diag: \"\" → \"⚠ 0 エラー / 1 警告\"",
+   "status.file: \"(未保存)\" → \"main.cdl\"",
+   "diagnostics: null → \"種別該当箇所メッセージ操作警告 [W-PLUGIN-TYPE-LOAD]—tecsgen が見つかりません（実行ファイル 'tecsgen' が PATH 上、または TECSGEN_COMMAND の指定先に無い）。「情報」のtecsgen設定から実行ファイルを指定してください。環境変数 TECSGEN_COMMAND を使う場合は設定後にアプリを再起動してください。移動先なし図要素とソース位置の情報がありません。\"",
+   "legends: [] → [\"<div class=\\\"namespace-legend-title\\\">名前空間</div><div class=\\\"namespace-legend-item\\\" data-namespace=\\\"nX\\\"><span class=\\\"namespace-legend-name\\\">nX</span><button type=\\\"button\\\" class=\\\"namespace-files-btn\\\" data-namespace-files=\\\"nX\\\">使用されたファイル</button></div>\"]",
+   "menu: [\"-moveActiveToTop\",\"-autoPlaceAll\",\"-toggleDiagnostics\",\"-generate\",\"-copyTecsgenCommand:powershell7\",\"-copyTecsgenCommand:powershell5\",\"-copyTecsgenCommand:cmd\"] → [\"namespaceDetails:nX\",\"moveActiveToTop\",\"autoPlaceAll\",\"toggleDiagnostics *\",\"generate\",\"copyTecsgenCommand:powershell7\",\"copyTecsgenCommand:powershell5\",\"copyTecsgenCommand:cmd\"]"
+  ]
+ }
+]

@@ -1,0 +1,219 @@
+// メニューの全項目を1つずつ選び、画面・メニュー・設定の状態を v080-menu-baseline.json と比べる。
+// 基準は V0.7.0 のソースで記録した。ツールバーの部品を減らしても、メニューの結果が変わらないことを確かめる。
+// Build first. node tests/verification/v080-electron.cjs [展開した実行ファイル] [--record]
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
+const { diagram, start, waitFor } = require("./v050-electron.cjs");
+
+const BASELINE = join(__dirname, "v080-menu-baseline.json");
+// 終了は v050-electron.cjs が確かめる。入力欄の文字の編集は、本物のクリップボードを使うので動かさない。
+const cell = (name) => `click [data-cell-id="${name}"] .cell-rect`;
+const PAPERS = ["A4:PORTRAIT", "A3:LANDSCAPE", "A3:PORTRAIT", "A2:LANDSCAPE", "A2:PORTRAIT", "A4:LANDSCAPE"].map((paper) => `paper:${paper}`);
+const TOGGLES = ["toggleGrid", "toggleNavigator", "celltypeName", "emphasizeCellName", "statusSymbols", "signatureNames",
+  "activeOnly", "toggleConnectionFocus", "colorByRegion", "toggleRegionOutlineMode", "toggleDiagnostics"];
+const STEPS = [
+  // 何も選んでいない状態。使えない項目は、選んでも何も起きない。
+  "undo", "redo", "deleteCells", "alignTop", "alignLeft", "autoPlace", "celltypeDetails", "showDefinition", "showAllRegions",
+  // 選択と編集
+  cell("a1"), "copy", "paste", "undo", "redo", "undo", "cut", "undo", "deleteCells", "undo",
+  cell("a1"), "celltypeDetails", "showDefinition", cell("locked"), "deleteCells", "autoPlace",
+  "selectAll", "alignTop", "undo", "alignLeft", "undo", "autoPlace", "undo", "autoPlaceAll", "undo", "moveActiveToTop", "undo",
+  "mode:newCell", "mode:select", "openCelltypes", "namespaceDetails:nX",
+  // 検索
+  "focusSearch", "type a", "searchNext", "searchNext", "searchPrev", "type ",
+  // 表示
+  "zoomIn", "zoomOut", "zoomOut", "zoomReset", "zoomTo:50", "zoomTo:100", "zoomTo:150", "zoomTo:200", "zoomTo:100",
+  ...TOGGLES, ...TOGGLES,
+  "click [data-cell-id=\"act\"] .port-symbol", "toggleConnectionFocus", "toggleConnectionFocus",
+  "cellName:shorten", "cellName:hide", "emphasizeCellName", "cellName:show", "namespace:dot", "namespace:show",
+  "toggleRegion:::rA", "toggleRegion:::rA::rB", "toggleRegion:::rA", "toggleRegion:::rA::rB", "toggleRegion:::nX", "showAllRegions",
+  // 用紙
+  ...PAPERS, "paper:A4:LANDSCAPE", "paper:A3:LANDSCAPE", "setDefaultPaper",
+  // ファイルとツール
+  "showSaveTargets", "openFileBrowser", "exportDiagram", "saveAs", "save", "showSaveTargets",
+  "generate", "copyTecsgenCommand:powershell7", "copyTecsgenCommand:powershell5", "copyTecsgenCommand:cmd",
+  "tecsgenSettings", "cdlFileList", "about", "openLogs",
+  // 再起動後に残る表示設定を、既定と違う値にしておく。
+  "celltypeName", "cellName:shorten", "statusSymbols", "namespace:dot", "colorByRegion", "activeOnly",
+  "clear", "generate", "copyTecsgenCommand:cmd",
+];
+
+function fixture(directory) {
+  const layout = (cells) => `\n__tool_info__("tecscde") ${JSON.stringify({ cell_list: cells })}`;
+  const at = (x, y, region) => ({ location: [x, y, 36, 18], region });
+  writeFileSync(join(directory, "main.cdl"), `signature sMain { void f(void); };
+namespace nX { celltype tX { attr { int v = 1; }; }; };
+celltype tMain { entry sMain eE; attr { int value = 1; }; };
+[active] celltype tAct { call sMain cC; };
+cell tMain a1 {};
+namespace nX { cell nX::tX inNamespace {}; };
+cell tMain aCellNameLongEnoughToBeShortened {};
+region rA { cell tMain inA {}; region rB { cell nX::tX inner {}; }; };
+cell tAct act { cC = a1.eE; };` + layout({
+    a1: at(20, 60, "::"), inA: at(80, 70, "::rA"), inner: at(140, 95, "::rA::rB"), act: at(150, 40, "::"),
+    "nX::inNamespace": at(80, 120, "::nX"), aCellNameLongEnoughToBeShortened: at(90, 20, "::"),
+  }));
+  mkdirSync(join(directory, "sys"));
+  writeFileSync(join(directory, "sys", "locked.cdl"), "celltype tLocked { attr { int v = 1; }; };\ncell tLocked locked {};" + layout({ locked: at(30, 110, "::") }));
+  const options = join(directory, "fixture.tecsgen-opts");
+  writeFileSync(options, "-S sys sys/locked.cdl main.cdl");
+  return options;
+}
+
+const MAIN_HELPERS = `
+  globalThis.v080 = globalThis.v080 ?? { calls: [], clipboard: "" };
+  const leaves = (items) => items.flatMap((item) => item.submenu ? leaves(item.submenu.items) : [item]);
+  const items = leaves(electron.Menu.getApplicationMenu().items);
+  const find = (id) => items.find((item) => id === "openLogs" ? item.label === "ログのフォルダを開く" : item.id === id);
+`;
+
+// 利用者のクリップボード・エクスプローラー・OS のダイアログには触れず、呼ばれたことだけを記録する。
+const STUBS = `${MAIN_HELPERS}
+  const log = (name, value) => v080.calls.push(name + (value === undefined ? "" : ": " + value));
+  electron.clipboard.writeText = (text) => { v080.clipboard = text; log("clipboard.writeText", text); };
+  electron.clipboard.readText = () => { log("clipboard.readText"); return v080.clipboard; };
+  electron.shell.openPath = async (path) => { log("shell.openPath", path); return ""; };
+  electron.dialog.showSaveDialog = async () => { log("showSaveDialog"); return { canceled: true, filePath: "" }; };
+  electron.dialog.showOpenDialog = async () => { log("showOpenDialog"); return { canceled: true, filePaths: [] }; };
+  electron.dialog.showMessageBox = async (...args) => { log("showMessageBox", args.at(-1).message); return { response: 0, checkboxChecked: false }; };
+  return true;`;
+
+const RENDERER_STATE = `(() => {
+  const text = (id) => document.getElementById(id)?.textContent ?? "";
+  return {
+    texts: [...document.querySelectorAll("#canvas text")].map((e) => e.textContent).join("|"),
+    canvas: ["width", "height"].map((name) => document.getElementById("canvas").getAttribute(name)) + document.getElementById("canvas").innerHTML,
+    status: Object.fromEntries(["mode", "zoom", "region", "selection", "message", "diag", "file"].map((id) => [id, text("status-" + id)])),
+    dialogs: [...document.querySelectorAll("dialog[open]")].map((dialog) => dialog.querySelector("h2")?.textContent ?? dialog.id)
+      .concat(document.getElementById("export-dialog").hidden ? [] : ["export"]),
+    focus: document.activeElement?.id ?? "",
+    search: [text("search-count"), text("search-results")],
+    navigator: !document.getElementById("navigator").hidden,
+    diagnostics: document.getElementById("diagnostics-panel").hidden ? null : text("diagnostics-panel"),
+    legends: [!document.getElementById("status-legend").hidden, ...["namespace-legend", "region-legend"].map((id) => document.getElementById(id).hidden ? "" : document.getElementById(id).innerHTML)],
+    regions: text("region-filter-toggle"),
+    saveTargets: document.querySelector("details#save-targets:not([open])") ? "" : text("save-target-list"),
+  };
+})()`;
+
+const CLOSE_DIALOGS = `(() => {
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  if (!document.getElementById("export-dialog").hidden) document.getElementById("export-cancel").click();
+  const targets = document.querySelector("details#save-targets");
+  if (targets) targets.open = false;
+  document.getElementById("status-message").textContent = "";
+  if (document.activeElement?.id !== "search-input") document.activeElement?.blur();
+  return true;
+})()`;
+
+async function record(directory, options) {
+  const settingsFile = join(directory, "tecscde-dt-el", "settings.json");
+  const clean = (value) => JSON.parse(JSON.stringify(value).replaceAll(JSON.stringify(directory).slice(1, -1), "<dir>"));
+  const results = [];
+  let app = await start(directory, options);
+  const read = async () => {
+    const state = await app.evaluate(RENDERER_STATE);
+    state.canvas = createHash("sha256").update(state.canvas).digest("hex").slice(0, 16);
+    const main = await app.main(`${MAIN_HELPERS}
+      return { calls: v080.calls, menu: items.filter((item) => item.id).map((item) =>
+        (item.enabled ? "" : "-") + item.id + (item.checked ? " *" : "")) };`);
+    return { ...state, ...main };
+  };
+  /** 続けて3回読んで変わらなければ、操作の結果が出そろったとみなす。 */
+  const settled = async () => {
+    let previous = "", same = 0;
+    const state = await waitFor("State did not settle", async () => {
+      const current = await read(), serialized = JSON.stringify(current);
+      same = serialized === previous ? same + 1 : 0;
+      previous = serialized;
+      return same === 2 ? current : null;
+    });
+    // ファイルは落ち着いてから1回だけ読む。Windows では、読んでいる間の保存（置き換え）が EPERM で失敗する。
+    const { lastSession: _session, ...settings } = existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, "utf8")) : {};
+    const file = createHash("sha256").update(readFileSync(join(directory, "main.cdl"), "utf8").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>")).digest("hex").slice(0, 16);
+    return clean({ ...state, settings, file });
+  };
+  const ready = async () => {
+    await app.main("win.setContentSize(1200, 800);");
+    await app.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+    await app.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await waitFor("Fixture did not load", async () => (await diagram(app).cells()).includes("locked"))
+      .catch(async (error) => { throw new Error(`${error.message}\n${await app.evaluate('document.getElementById("diagnostics-panel").textContent')}`); });
+    await app.main(STUBS);
+  };
+  try {
+    await ready();
+    results.push({ step: "start", state: await settled() });
+    const all = results[0].state.menu.map((entry) => entry.replace(/^-| \*$/g, ""));
+    assert.deepEqual(all.filter((id) => !STEPS.includes(id)), [], "動かしていないメニューの項目がある");
+    for (const step of STEPS) {
+      await app.main(`${MAIN_HELPERS} v080.calls.length = 0;`);
+      if (step.startsWith("click ")) await diagram(app).click(step.slice(6));
+      else if (step.startsWith("type ")) {
+        await app.evaluate(`(() => { const input = document.getElementById("search-input"); input.value = ${JSON.stringify(step.slice(5))};
+          input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      } else {
+        assert.equal(await app.main(`${MAIN_HELPERS} const item = find(${JSON.stringify(step)}); item?.click({}, win, win.webContents); return !!item;`),
+          true, `メニューに項目がない: ${step}`);
+      }
+      results.push({ step, state: await settled() });
+      await app.evaluate(CLOSE_DIALOGS);
+      // 検索欄にフォーカスがあると、編集の項目が文字に働くので、検索の手順のあとで外す。
+      if (step === "type ") await app.evaluate("document.activeElement.blur(); true");
+    }
+    await app.stop();
+    app = await start(directory, options);
+    await ready();
+    results.push({ step: "restart", state: await settled() });
+    return results;
+  } finally {
+    await app.stop();
+  }
+}
+
+/** 変わった値だけを `項目: 前 → 後` で返す。 */
+function differences(before, after, path = "") {
+  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const removed = before.filter((value) => !after.includes(value)), added = after.filter((value) => !before.includes(value));
+    return [`${path}: ${JSON.stringify(removed)} → ${JSON.stringify(added)}`];
+  }
+  if (before && after && typeof before === "object" && typeof after === "object") {
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((key) => differences(before[key], after[key], path ? `${path}.${key}` : key));
+  }
+  return [`${path}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`];
+}
+
+async function run() {
+  // tecsgen は環境によって有無が違うので、見つからない状態にそろえる。
+  process.env.PATH = process.platform === "win32" ? join(process.env.SystemRoot, "System32") : "/usr/bin:/bin";
+  const directory = mkdtempSync(join(tmpdir(), "tecscde-v080-"));
+  try {
+    const results = await record(directory, fixture(directory));
+    // 手順ごとに、直前から変わった値だけを残す（全部を残すと大きく、差分が読めない）。
+    const steps = results.map(({ step, state }, index) => ({ step, changes: index === 0 ? state : differences(results[index - 1].state, state) }));
+    if (process.argv.includes("--record")) {
+      writeFileSync(BASELINE, JSON.stringify(steps, null, 1) + "\n");
+      console.log(`RECORDED: ${steps.length} steps`);
+      return;
+    }
+    const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+    const failed = steps.flatMap((actual, index) => {
+      const expected = baseline[index];
+      return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [{ index, expected, actual }];
+    });
+    for (const failure of failed.slice(0, 20)) console.error("DIFF " + JSON.stringify(failure, null, 1));
+    assert.equal(failed.length, 0, `${failed.length} steps differ from the baseline`);
+    assert.equal(steps.length, baseline.length);
+    console.log(`PASS: ${steps.length} menu steps match the baseline`);
+  } finally {
+    await delay(200);
+    rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });
